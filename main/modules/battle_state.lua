@@ -32,6 +32,7 @@ local finale = nil        -- { win = bool, timer = sec } slow-mo outro before re
 local time_scale = 1
 local last_result = nil
 local kill_coins_this_battle = 0
+local sell_zone_pos = vmath.vector3(config.TRASH_BIN_POS)
 
 -- Tapping the field during battle: game speed eases up to 2x, player damage +15%
 local tap_timer = 0       -- seconds left until the boost starts fading
@@ -86,6 +87,12 @@ function M.get_time_scale() return time_scale end
 function M.get_battle_time() return battle_time end
 function M.get_rage_drum_active() return tap_timer > 0 end
 function M.get_rage_drum_level() return boost end
+
+-- The view layer updates this when the window changes orientation, so sell
+-- FX/coins originate from the trash bin the player actually sees.
+function M.set_sell_zone_pos(pos)
+	if pos then sell_zone_pos = vmath.vector3(pos) end
+end
 
 -- Enemy HP shrinks a bit after each loss on the same level (hidden pity, min 70%)
 local function get_pity_mult()
@@ -756,7 +763,7 @@ function M.sell_squad(squad)
 	if phase ~= config.PHASE_PREP then return false end
 	if not squad or not squad.is_alive then return false end
 	local price = M.get_sell_price(squad)
-	local sell_pos = vmath.vector3(config.TRASH_BIN_POS)
+	local sell_pos = vmath.vector3(sell_zone_pos)
 
 	grid.set_player_squad(squad.row, squad.col, nil)
 	squad.is_alive = false
@@ -772,7 +779,7 @@ function M.sell_card(card_item)
 	if phase ~= config.PHASE_PREP then return false end
 	if not card_item then return false end
 	local price = M.get_sell_price(card_item)
-	local sell_pos = vmath.vector3(config.TRASH_BIN_POS)
+	local sell_pos = vmath.vector3(sell_zone_pos)
 
 	grid.set_player_item(card_item.row, card_item.col, nil)
 	for i = #cards_on_field, 1, -1 do

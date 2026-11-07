@@ -1,10 +1,26 @@
+local layout = require("main.modules.layout")
+local DEG = 180 / math.pi
+
+local function upright_rotation(self)
+	self.base_rot = layout.get_upright_rotation()
+	go.set_rotation(vmath.quat_rotation_z(self.base_rot))
+end
+
 function init(self)
 	self.home_pos = go.get_position()
 	self.is_cracking = false
+	layout.refresh()
+	upright_rotation(self)
 
-	-- Falling from the sky animation with juicy bounce landing
+	-- Falling from the sky animation with juicy bounce landing.
+	-- In landscape the camera is rotated, so "above" is world -X.
 	local landing_pos = vmath.vector3(self.home_pos)
-	local sky_pos = vmath.vector3(landing_pos.x, landing_pos.y + 360, landing_pos.z)
+	local sky_pos
+	if layout.is_landscape() then
+		sky_pos = vmath.vector3(landing_pos.x - 360, landing_pos.y, landing_pos.z)
+	else
+		sky_pos = vmath.vector3(landing_pos.x, landing_pos.y + 360, landing_pos.z)
+	end
 	go.set_position(sky_pos)
 
 	go.set_scale(vmath.vector3(0.7, 1.4, 1.0))
@@ -25,8 +41,10 @@ local function setup(self, data)
 	else
 		go.set("#sprite", "tint", vmath.vector4(1.0, 1.0, 1.0, 1.0))
 	end
-	-- Idle wiggle invites a tap
-	go.animate(".", "euler.z", go.PLAYBACK_LOOP_PINGPONG, 6, go.EASING_INOUTSINE, 0.35, 0.6)
+	-- Idle wiggle invites a tap; keep it around the upright base rotation
+	upright_rotation(self)
+	go.cancel_animations(".", "euler.z")
+	go.animate(".", "euler.z", go.PLAYBACK_LOOP_PINGPONG, self.base_rot * DEG + 6, go.EASING_INOUTSINE, 0.35, 0.6)
 end
 
 local function crack_open(self)
@@ -38,7 +56,7 @@ local function crack_open(self)
 	go.cancel_animations(".", "scale")
 	go.cancel_animations(".", "euler.z")
 	go.cancel_animations("#sprite", "tint")
-	go.set_rotation(vmath.quat())
+	go.set_rotation(vmath.quat_rotation_z(self.base_rot or 0))
 	go.set("#sprite", "tint", vmath.vector4(1.0, 1.0, 1.0, 1.0))
 
 	-- Quick violent wobble
@@ -90,6 +108,12 @@ function on_message(self, message_id, message, sender)
 			go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(1.0, 1.0, 1.0), go.EASING_OUTBACK, duration)
 		else
 			go.set_scale(vmath.vector3(1.0, 1.0, 1.0))
+		end
+	elseif message_id == hash("layout") then
+		upright_rotation(self)
+		if not self.is_cracking then
+			go.cancel_animations(".", "euler.z")
+			go.animate(".", "euler.z", go.PLAYBACK_LOOP_PINGPONG, self.base_rot * DEG + 6, go.EASING_INOUTSINE, 0.35, 0.6)
 		end
 	end
 end

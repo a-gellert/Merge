@@ -3,11 +3,16 @@ local config = require("main.modules.config")
 local grid = require("main.modules.grid")
 local levels = require("main.modules.levels")
 local battle_state = require("main.modules.battle_state")
+local layout = require("main.modules.layout")
 local sound = require("main.modules.sound")
 
 local camera = nil
 pcall(function() camera = require("orthographic.camera") end)
 local CAMERA_ID = hash("/camera")
+local CAMERA_GO = "/camera"
+local CAMERA_SCRIPT = "/camera#script"
+local BOARD_BG = "/board_bg"
+local BOARD_SPRITE = "/board_bg#sprite"
 
 local FX_POOL_SIZE = 280
 local MAX_SLASH_PER_FRAME = 6
@@ -742,10 +747,53 @@ local function make_handlers(self)
 		level_changed = function(level)
 			queue(function()
 				local tint = config.get_chapter_tint(levels.get_chapter(level))
-				go.animate("#board_bg", "tint", go.PLAYBACK_ONCE_FORWARD, tint, go.EASING_INOUTQUAD, 0.6)
+				go.animate(BOARD_SPRITE, "tint", go.PLAYBACK_ONCE_FORWARD, tint, go.EASING_INOUTQUAD, 0.6)
 			end)
 		end,
 	}
+end
+
+-- =============================================================================
+-- ADAPTIVE ORIENTATION
+-- =============================================================================
+local function notify_layout()
+	local lists = { battle_state.get_player_squads(), battle_state.get_enemy_squads() }
+	for _, list in ipairs(lists) do
+		for _, sq in ipairs(list) do
+			if sq.go_id and go.exists(sq.go_id) then msg.post(sq.go_id, "layout") end
+		end
+	end
+	for _, c in ipairs(battle_state.get_cards()) do
+		if c.go_id and go.exists(c.go_id) then msg.post(c.go_id, "layout") end
+	end
+	for _, c in ipairs(battle_state.get_crates()) do
+		if c.go_id and go.exists(c.go_id) then msg.post(c.go_id, "layout") end
+	end
+	msg.post("/trash_bin#trash_bin", "layout")
+end
+
+local function apply_layout(self)
+	layout.refresh()
+	local is_landscape = layout.is_landscape()
+	local rot = layout.get_rotation()
+
+	go.set_position(layout.get_center(), CAMERA_GO)
+	go.set_rotation(vmath.quat_rotation_z(rot), CAMERA_GO)
+	-- The arena art rotates with the world in landscape: its grass half ends
+	-- up under the player (left) and the dark half under the enemy (right).
+	go.set_rotation(vmath.quat(), BOARD_BG)
+
+	if is_landscape then
+		msg.post(CAMERA_SCRIPT, "set_automatic_zoom", { enabled = false })
+		msg.post(CAMERA_SCRIPT, "zoom_to", { zoom = layout.get_zoom() })
+	else
+		-- Back to the classic portrait auto fit.
+		msg.post(CAMERA_SCRIPT, "set_automatic_zoom", { enabled = true })
+	end
+
+	battle_state.set_sell_zone_pos(layout.get_sell_zone_pos())
+	notify_layout()
+	self.layout_revision = layout.get_revision()
 end
 
 -- Debug autoplay for smoke tests: dmengine --config=merge.autoplay=1 [--config=merge.fresh=1]
@@ -765,7 +813,7 @@ end
 function init(self)
 	self.autoplay = sys.get_config_int("merge.autoplay", 0) == 1
 	self.autoplay_timer = 1.0
-	go.set("#board_bg", "tint", vmath.vector4(1, 1, 1, 1))
+	go.set(BOARD_SPRITE, "tint", vmath.vector4(1, 1, 1, 1))
 	spawn_grid_cells(self)
 	msg.post("/camera#script", "set_automatic_zoom", { enabled = true })
 
@@ -782,6 +830,7 @@ function init(self)
 		battle_state.start_level(battle_state.get_current_level(), false, true)
 	end
 	process_queue()
+	apply_layout(self)
 end
 
 function final(self)
@@ -797,6 +846,9 @@ end
 
 function update(self, dt)
 	now = now + dt
+	if layout.refresh() or self.layout_revision ~= layout.get_revision() then
+		apply_layout(self)
+	end
 	frame_budget.slash, frame_budget.coin, frame_budget.arrow, frame_budget.dust, frame_budget.hit = 0, 0, 0, 0, 0
 	process_queue()
 	battle_state.update_battle(dt)

@@ -33,22 +33,8 @@ embedded_components {
   ""
 }
 embedded_components {
-  id: "board_bg"
-  type: "sprite"
-  data: "default_animation: \"arena_bg\"\n"
-  "material: \"/builtins/materials/sprite.material\"\n"
-  "textures {\n"
-  "  sampler: \"texture_sampler\"\n"
-  "  texture: \"/main/assets/background.atlas\"\n"
-  "}\n"
+  id: "badge_factory"
+  type: "factory"
+  data: "prototype: \"/main/entities/tier_badge/tier_badge.go\"\n"
   ""
-  position {
-    x: 200.0
-    y: 320.5
-    z: -0.45
-  }
-  scale {
-    x: 0.5
-    y: 0.5
-  }
 }

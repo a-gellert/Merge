@@ -1,6 +1,7 @@
 -- Squad view: spawns warrior sprites in a readable formation and animates the crowd.
 -- No game logic here: battle_state decides, this script only shows.
 local config = require("main.modules.config")
+local layout = require("main.modules.layout")
 local sound = require("main.modules.sound")
 
 local WHITE = vmath.vector4(1, 1, 1, 1)
@@ -21,12 +22,45 @@ local function angle_delta(from, to)
 	return d
 end
 
+-- Badges live in a child game object so the number stays upright while the
+-- world camera is rotated for the landscape layout.
+local function position_badge(self)
+	if not self.badge_id or not go.exists(self.badge_id) then return end
+	layout.refresh()
+	local landscape = layout.is_landscape()
+	local is_enemy = (self.team == config.TEAM_ENEMY)
+	local x, y = 0, is_enemy and 27 or -27
+	if landscape then
+		x, y = is_enemy and -27 or 27, 0
+	end
+	go.set_position(vmath.vector3(x, y, 0), self.badge_id)
+	go.set_rotation(vmath.quat_rotation_z(layout.get_upright_rotation()), self.badge_id)
+end
+
+local function clear_badge(self)
+	if self.badge_id and go.exists(self.badge_id) then go.delete(self.badge_id, true) end
+	self.badge_id = nil
+	self.badge_sprite_url = nil
+	self.badge_label_url = nil
+end
+
+local function create_badge(self)
+	clear_badge(self)
+	local id = factory.create("/battle_manager#badge_factory")
+	go.set_parent(id, go.get_id(), false)
+	self.badge_id = id
+	self.badge_sprite_url = msg.url(nil, id, "sprite")
+	self.badge_label_url = msg.url(nil, id, "label")
+	position_badge(self)
+	go.set(self.badge_sprite_url, "tint", self.ring_tint)
+	go.set(self.badge_label_url, "text", tostring(self.tier))
+end
+
 local function set_badge_visible(self, visible)
-	local enemy = (self.team == config.TEAM_ENEMY)
-	msg.post("#badge", (visible and not enemy) and "enable" or "disable")
-	msg.post("#tier_label", (visible and not enemy) and "enable" or "disable")
-	msg.post("#badge_e", (visible and enemy) and "enable" or "disable")
-	msg.post("#tier_label_e", (visible and enemy) and "enable" or "disable")
+	if not self.badge_id or not go.exists(self.badge_id) then return end
+	local cmd = visible and "enable" or "disable"
+	msg.post(self.badge_sprite_url, cmd)
+	msg.post(self.badge_label_url, cmd)
 end
 
 local SWORD_REST_POS = vmath.vector3(8.5, 0.5, 0.02)
@@ -153,11 +187,8 @@ local function setup_visuals(self, data)
 	-- Tier identity: ring + badge color, number on the badge
 	self.ring_tint = config.get_tier_color(self.tier)
 	go.set("#base_ring", "tint", self.ring_tint)
-	go.set("#badge", "tint", self.ring_tint)
-	go.set("#badge_e", "tint", self.ring_tint)
 	go.set("#shadow", "tint", SHADOW)
-	go.set("#tier_label", "text", tostring(self.tier))
-	go.set("#tier_label_e", "text", tostring(self.tier))
+	create_badge(self)
 	set_badge_visible(self, true)
 	msg.post("#buff_ring", "disable")
 	msg.post("#crown", self.is_boss and "enable" or "disable")
@@ -397,6 +428,7 @@ local function replenish_all(self, data)
 	end
 	self.alive_count = #self.warriors
 	self.in_battle = false
+	position_badge(self)
 	set_badge_visible(self, true)
 	go.set("#base_ring", "tint", self.ring_tint)
 	msg.post("#buff_ring", "disable")
@@ -559,6 +591,7 @@ function init(self)
 end
 
 function final(self)
+	clear_badge(self)
 	clear_warriors(self)
 end
 
@@ -649,5 +682,7 @@ function on_message(self, message_id, message, sender)
 		set_hint(self, message.active, message.color)
 	elseif message_id == hash("buff") then
 		set_buff(self, message.buff, message.on)
+	elseif message_id == hash("layout") then
+		position_badge(self)
 	end
 end

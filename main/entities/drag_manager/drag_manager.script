@@ -1,6 +1,7 @@
 local config = require("main.modules.config")
 local grid = require("main.modules.grid")
 local battle_state = require("main.modules.battle_state")
+local layout = require("main.modules.layout")
 local tutorial = require("main.modules.tutorial")
 local poki = require("main.modules.poki")
 local cards = require("main.modules.cards")
@@ -35,6 +36,21 @@ local function get_world_pos(self, action)
 		return camera.screen_to_world(self.camera_id, vmath.vector3(sx, sy, 0))
 	end
 	return vmath.vector3(action.x, action.y, 0)
+end
+
+-- The sell zone is a wide horizontal plaque. In landscape world +Y maps to
+-- screen +X, so its world-space hit box is tall instead of wide.
+local function in_trash_zone(x, y)
+	local p = layout.get_sell_zone_pos()
+	-- The plaque is wide: half_x/half_y are in world axes, which swap when
+	-- the camera is rotated.
+	local half_x, half_y = 120, 30
+	if layout.is_landscape() then half_x, half_y = 30, 150 end
+	local dx, dy = x - p.x, y - p.y
+	if dx * dx + dy * dy <= config.TRASH_BIN_RADIUS * config.TRASH_BIN_RADIUS then
+		return true
+	end
+	return math.abs(dx) <= half_x and math.abs(dy) <= half_y
 end
 
 function on_input(self, action_id, action)
@@ -167,20 +183,11 @@ function on_input(self, action_id, action)
 			local is_trash = false
 			if self.trash_active then
 				local rx, ry = world_pos.x, world_pos.y
-				local dx = rx - config.TRASH_BIN_POS.x
-				local dy = ry - config.TRASH_BIN_POS.y
-				local d2_finger = dx * dx + dy * dy
-				local d2_squad = dx * dx + (ry + 24 - config.TRASH_BIN_POS.y) ^ 2
-				local r2 = config.TRASH_BIN_RADIUS * config.TRASH_BIN_RADIUS
-				local in_box = math.abs(dx) <= 46 and (math.abs(dy) <= 30 or math.abs(ry + 24 - config.TRASH_BIN_POS.y) <= 30)
-				is_trash = (d2_finger <= r2) or (d2_squad <= r2) or in_box or self.trash_hovered
+				is_trash = in_trash_zone(rx, ry) or in_trash_zone(rx, ry + 24) or self.trash_hovered
 
 				if not is_trash and self.last_drag_world_pos then
-					local ldx = self.last_drag_world_pos.x - config.TRASH_BIN_POS.x
-					local ldy = self.last_drag_world_pos.y - config.TRASH_BIN_POS.y
-					if (ldx * ldx + ldy * ldy <= r2) or (math.abs(ldx) <= 46 and math.abs(ldy) <= 30) then
-						is_trash = true
-					end
+					local lp = self.last_drag_world_pos
+					is_trash = in_trash_zone(lp.x, lp.y) or in_trash_zone(lp.x, lp.y + 24)
 				end
 			end
 
@@ -254,13 +261,8 @@ function on_input(self, action_id, action)
 			go.set_position(vmath.vector3(world_pos.x, world_pos.y + 24, 0.75), self.drag_item.go_id)
 
 			if self.trash_active then
-				local dx = world_pos.x - config.TRASH_BIN_POS.x
-				local dy = world_pos.y - config.TRASH_BIN_POS.y
-				local d2_finger = dx * dx + dy * dy
-				local d2_squad = dx * dx + (world_pos.y + 24 - config.TRASH_BIN_POS.y) ^ 2
-				local r2 = config.TRASH_BIN_RADIUS * config.TRASH_BIN_RADIUS
-				local in_box = math.abs(dx) <= 46 and (math.abs(dy) <= 30 or math.abs(world_pos.y + 24 - config.TRASH_BIN_POS.y) <= 30)
-				local is_hover = (d2_finger <= r2) or (d2_squad <= r2) or in_box
+				local is_hover = in_trash_zone(world_pos.x, world_pos.y)
+					or in_trash_zone(world_pos.x, world_pos.y + 24)
 				if is_hover ~= self.trash_hovered then
 					self.trash_hovered = is_hover
 					msg.post("/trash_bin#trash_bin", "set_hover", { hovered = is_hover })

@@ -144,43 +144,43 @@ box('toast_spark_4', 'toast', 40, -18, 20, 20, 'fx_spark', WHITE);
 
 // ---------------- TALENTS MODAL ----------------
 pane('talents_modal', null, 150, 300, { disabled: true });
-box('talents_dim', 'talents_modal', 0, 0, 360, 720, 'square', C('#080a14', 0.85));
+// Wide enough to cover the whole screen in landscape as well as portrait.
+box('talents_dim', 'talents_modal', 0, 0, 1200, 720, 'square', C('#080a14', 0.85));
 box('talents_win', 'talents_modal', 0, 5, 268, 386, 'panel', C('#15192b', 0.98), { slice: 16 });
 box('talents_border', 'talents_win', 0, 188, 258, 3, 'square', GOLD);
 
 // Modal Header
-text('txt_talents_title', 'talents_win', -114, 162, 'TALENTS', 0.48, GOLD, { pivot: 'PIVOT_W', w: 140 });
-box('btn_talents_close', 'talents_win', 114, 162, 28, 28, 'btn', C('#e84258'), { slice: 8 });
-text('txt_talents_close', 'btn_talents_close', 0, 0, 'X', 0.38, WHITE);
+text('txt_talents_title', 'talents_win', -114, 162, 'TALENTS', 0.44, GOLD, { pivot: 'PIVOT_W', w: 120 });
+box('talents_coins_box', 'talents_win', 38, 162, 90, 26, 'panel', C('#0c0f1c', 0.8), { slice: 8 });
+box('talents_coin_icon', 'talents_coins_box', -32, 0, 16, 16, 'coin');
+text('txt_talents_coins', 'talents_coins_box', 6, 0, '0', 0.35, WHITE, { w: 68 });
 
-box('talents_coins_box', 'talents_win', 40, 162, 94, 24, 'panel', C('#0c0f1c', 0.8), { slice: 8 });
-box('talents_coin_icon', 'talents_coins_box', -34, 0, 16, 16, 'coin');
-text('txt_talents_coins', 'talents_coins_box', 6, 0, '0', 0.35, WHITE, { w: 75 });
+box('btn_talents_close', 'talents_win', 114, 162, 32, 32, 'btn', C('#e84258'), { slice: 10 });
+text('txt_talents_close', 'btn_talents_close', 0, 0, 'X', 0.44, WHITE);
 
 // 4 Talent Row Cards
 const talentsList = [
-  { id: 'melee', icon: 'talent_melee', y: 84 },
-  { id: 'archer', icon: 'talent_archer', y: 12 },
-  { id: 'gold', icon: 'talent_gold', y: -60 },
-  { id: 'start', icon: 'talent_start', y: -132 },
+  { id: 'melee', icon: 'talent_melee', y: 86 },
+  { id: 'archer', icon: 'talent_archer', y: 14 },
+  { id: 'gold', icon: 'talent_gold', y: -58 },
+  { id: 'start', icon: 'talent_start', y: -130 },
 ];
 
 for (const t of talentsList) {
   const cardId = 't_card_' + t.id;
-  box(cardId, 'talents_win', 0, t.y, 252, 66, 'panel', C('#1e243c', 0.95), { slice: 12 });
-  box('t_icon_' + t.id, cardId, -88, 0, 48, 48, t.icon);
+  box(cardId, 'talents_win', 0, t.y, 252, 68, 'panel', C('#1e243c', 0.95), { slice: 12 });
+  box('t_icon_' + t.id, cardId, -92, 0, 48, 48, t.icon);
 
-  text('txt_t_title_' + t.id, cardId, -56, 15, 'Title', 0.36, WHITE, { pivot: 'PIVOT_W', w: 90 });
-  text('txt_t_lv_' + t.id, cardId, 36, 15, 'Lv. 0', 0.30, C('#8ea4d2'), { pivot: 'PIVOT_W', w: 55 });
-  text('txt_t_desc_' + t.id, cardId, -56, -11, 'Desc', 0.28, C('#a4b6da'), { pivot: 'PIVOT_W', w: 145 });
+  text('txt_t_title_' + t.id, cardId, -60, 15, 'Title', 0.36, WHITE, { pivot: 'PIVOT_W', w: 110 });
+  text('txt_t_desc_' + t.id, cardId, -60, -12, 'Desc', 0.28, C('#a4b6da'), { pivot: 'PIVOT_W', w: 112 });
+  text('txt_t_lv_' + t.id, cardId, 118, 16, 'Lv. 0', 0.30, C('#8ea4d2'), { pivot: 'PIVOT_E', w: 60 });
 
   const btnId = 'btn_t_buy_' + t.id;
-  box(btnId, cardId, 84, 0, 64, 46, 'btn', BTN_GREEN, { slice: 14 });
+  box(btnId, cardId, 88, -10, 62, 34, 'btn', BTN_GREEN, { slice: 10 });
   box('t_buy_coin_' + t.id, btnId, -16, 0, 14, 14, 'coin');
-  text('txt_t_cost_' + t.id, btnId, 7, 0, '40', 0.32, WHITE, { w: 45 });
+  text('txt_t_cost_' + t.id, btnId, 7, 0, '40', 0.32, WHITE, { w: 40 });
   text('txt_t_max_' + t.id, btnId, 0, 0, 'MAX', 0.34, C('#c0c8d8'), { disabled: true });
 }
-
 // ---------------- FLYING COIN TEMPLATE ----------------
 box('coin_fly', null, -100, -100, 18, 18, 'coin', WHITE, { disabled: true });
 

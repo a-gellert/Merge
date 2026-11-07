@@ -146,9 +146,17 @@ const files = [
   'main/modules/battle_state.lua',
   'main/modules/i18n.lua',
   'main/modules/poki.lua',
+  'main/modules/layout.lua',
+  'main/modules/config.lua',
+  'main/modules/levels.lua',
+  'main/modules/economy.lua',
   'main/gui/main.gui_script',
   'main/entities/battle_manager/battle_manager.script',
   'main/entities/bunch_controller/bunch_controller.script',
+  'main/entities/drag_manager/drag_manager.script',
+  'main/entities/card/card.script',
+  'main/entities/crate/crate.script',
+  'main/entities/trash_bin/trash_bin.script',
 ];
 
 let allOk = true;

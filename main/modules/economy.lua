@@ -70,6 +70,22 @@ function M.set_state(saved_coins, saved_best_tier, saved_level_buys)
 	notify()
 end
 
+function M.set_coins(amount)
+	coins = math.max(0, math.floor((tonumber(amount) or 0) + 0.5))
+	displayed_coins = coins
+	notify()
+end
+
+function M.spend_coins(amount)
+	amount = math.floor((tonumber(amount) or 0) + 0.5)
+	if amount <= 0 then return true end
+	if coins < amount then return false end
+	coins = coins - amount
+	displayed_coins = coins
+	notify()
+	return true
+end
+
 function M.get_level_earned()
 	return level_earned
 end

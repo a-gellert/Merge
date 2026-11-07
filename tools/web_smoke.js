@@ -11,8 +11,13 @@ const { spawn } = require('child_process');
 
 const [, , BUNDLE, OUT, SECS = '20', AUTOPLAY = '1', SHOTS = '3,8,15', START_LEVEL = '0'] = process.argv;
 const PORT = 8765;
-// optional taps: CLICKS='t:x:y,t:x:y' (seconds, viewport px of the 360x720 page)
+// optional viewport override for landscape testing: VIEWPORT=1280x720 WINDOW=1300x800
+const VIEWPORT = (process.env.VIEWPORT || '360x720').split('x').map(Number);
+const WINDOW = (process.env.WINDOW || '400x800').split('x').map(Number);
+// optional taps: CLICKS='t:x:y,t:x:y' (seconds, viewport px of the page)
 const CLICKS = (process.env.CLICKS || '').split(',').filter(Boolean).map(c => c.split(':').map(Number));
+// optional drags: DRAGS='t:x1:y1:x2:y2,t:...' (seconds, viewport px)
+const DRAGS = (process.env.DRAGS || '').split(',').filter(Boolean).map(c => c.split(':').map(Number));
 const DEBUG_PORT = 9333;
 const BROWSER = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -43,6 +48,9 @@ function patchedIndex() {
   const args = ['--config=merge.fresh=1'];
   if (AUTOPLAY === '1') args.push('--config=merge.autoplay=1');
   if (START_LEVEL !== '0') args.push('--config=merge.start_level=' + START_LEVEL);
+  if (process.env.EXTRA_CONFIG) {
+    args.push(...process.env.EXTRA_CONFIG.split(',').filter(Boolean).map(c => '--config=' + c));
+  }
   html = html.replace('// override ProgressView to create your own loader. See dmloader.js for more details.',
     `CUSTOM_PARAMETERS['engine_arguments'] = ${JSON.stringify(args)};`);
   return html;
@@ -70,7 +78,7 @@ async function main() {
   const profile = path.join(require('os').tmpdir(), 'merge_smoke_profile_' + Date.now());
   const browser = spawn(BROWSER, [
     '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`,
-    '--window-size=400,800', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    `--window-size=${WINDOW[0]},${WINDOW[1]}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--autoplay-policy=no-user-gesture-required', '--no-first-run', 'about:blank',
   ], { stdio: 'ignore' });
 
@@ -96,7 +104,7 @@ async function main() {
   const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 
   await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 720, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: VIEWPORT[0], height: VIEWPORT[1], deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
 
   const shots = SHOTS.split(',').map(Number);
@@ -109,6 +117,24 @@ async function main() {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
       await sleep(50);
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    }, t * 1000);
+  }
+  for (const [t, x1, y1, x2, y2] of DRAGS) {
+    setTimeout(async () => {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 });
+      await sleep(60);
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x1, y: y1, button: 'left', clickCount: 1 });
+      await sleep(60);
+      for (let i = 1; i <= 8; i++) {
+        await send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: x1 + (x2 - x1) * i / 8,
+          y: y1 + (y2 - y1) * i / 8,
+          button: 'left',
+        });
+        await sleep(35);
+      }
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x2, y: y2, button: 'left', clickCount: 1 });
     }, t * 1000);
   }
   for (const s of shots) {

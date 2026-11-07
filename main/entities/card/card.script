@@ -1,9 +1,16 @@
 local cards = require("main.modules.cards")
+local layout = require("main.modules.layout")
+
+local function apply_layout()
+	go.set_rotation(vmath.quat_rotation_z(layout.get_upright_rotation()))
+end
 
 function init(self)
 	self.card_type = cards.CARD_UPGRADE
 	self.home_pos = go.get_position()
 	self.is_dragging = false
+	layout.refresh()
+	apply_layout()
 
 	-- Pop spawn bounce
 	go.set_scale(vmath.vector3(0.1, 0.1, 1.0))
@@ -27,6 +34,7 @@ local function setup(self, data)
 		local c = info.glow_color
 		go.set("#glow", "tint", vmath.vector4(c.x, c.y, c.z, 0.35))
 	end
+	apply_layout()
 end
 
 function on_message(self, message_id, message, sender)
@@ -98,5 +106,7 @@ function on_message(self, message_id, message, sender)
 				go.delete()
 			end)
 		end)
+	elseif message_id == hash("layout") then
+		apply_layout()
 	end
 end

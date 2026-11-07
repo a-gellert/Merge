@@ -94,6 +94,10 @@ end
 -- =============================================================================
 -- HUD
 -- =============================================================================
+local function busy()
+	return poki.is_ad_active()
+end
+
 local function can_offer_free_ad(self)
 	return tutorial.is_completed()
 		and battle_state.get_current_level() >= FREE_AD_MIN_LEVEL
@@ -287,8 +291,7 @@ local function show_new_tier(self, tier)
 	gui.set_text(N("txt_toast_tier"), tostring(tier))
 	gui.set_text(N("txt_toast"), i18n.get("NEW_TIER"))
 
-	local skin_tier = math.max(1, math.min(16, tier))
-	gui.play_flipbook(N("toast_sword"), hash("unit_sword_" .. skin_tier))
+	gui.play_flipbook(N("toast_sword"), hash(config.get_weapon_icon(config.UNIT_MELEE, tier)))
 
 	spin(N("toast_rays"), 4)
 
@@ -449,8 +452,11 @@ local function on_close_talents(self)
 	if not self.talents_open then return end
 	sound.play("click", 0.5, 0.9)
 	self.talents_open = false
+	gui.cancel_animations(N("talents_win"), gui.PROP_SCALE)
 	gui.animate(N("talents_win"), gui.PROP_SCALE, vmath.vector3(0.85 * base_scale(N("talents_win")), 0.85 * base_scale(N("talents_win")), 1), gui.EASING_INBACK, 0.15, 0, function()
-		gui.set_enabled(N("talents_modal"), false)
+		if not self.talents_open then
+			gui.set_enabled(N("talents_modal"), false)
+		end
 	end)
 	self.dirty = true
 end
@@ -478,10 +484,6 @@ end
 -- =============================================================================
 -- BUTTONS
 -- =============================================================================
-local function busy()
-	return poki.is_ad_active()
-end
-
 local function on_buy(self, unit_type)
 	if busy() or battle_state.get_phase() ~= config.PHASE_PREP then return end
 	if economy.can_afford_buy() then
@@ -550,9 +552,9 @@ function init(self)
 	end)
 
 	self.druid:new_button("btn_talents", function() on_open_talents(self) end)
-	self.druid:new_button("btn_talents_close", function() on_close_talents(self) end)
 	self.druid:new_button("talents_dim", function() on_close_talents(self) end)
 	self.druid:new_button("talents_win", function() end)
+	self.druid:new_button("btn_talents_close", function() on_close_talents(self) end)
 
 	local defs = talents.get_defs()
 	for i = 1, #defs do

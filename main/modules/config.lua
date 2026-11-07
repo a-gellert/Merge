@@ -71,8 +71,8 @@ M.PRICE_LEVEL_STEP = 1.18  -- each purchase inside one level costs +18%
 M.SHOP_GAP = 3             -- shop sells tier = best_tier - SHOP_GAP
 M.SHOP_LUCKY_CHANCE = 0.12 -- chance that a bought squad arrives +1 tier
 
--- Trash Bin (Sell Zone)
-M.TRASH_BIN_POS = vmath.vector3(200, 322, 0.6)
+-- Trash Bin (Sell Zone). layout.lua overrides the exact position per orientation.
+M.TRASH_BIN_POS = vmath.vector3(200, 348, 0.6)
 M.TRASH_BIN_RADIUS = 36
 
 -- Projectiles
@@ -143,7 +143,9 @@ end
 M.WEAPON_SKIN_COUNT = 16
 
 function M.get_weapon_skin(unit_type, tier)
-	local t = math.max(1, math.min(M.WEAPON_SKIN_COUNT, tier or 1))
+	-- Skins cycle every 16 tiers instead of clamping, so very high tiers keep
+	-- the full visual progression instead of freezing on the last skin.
+	local t = ((math.max(1, math.floor(tier or 1)) - 1) % M.WEAPON_SKIN_COUNT) + 1
 	if unit_type == M.UNIT_ARCHER then
 		return "unit_bow_" .. t
 	else

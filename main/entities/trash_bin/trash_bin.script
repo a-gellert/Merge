@@ -1,3 +1,5 @@
+local layout = require("main.modules.layout")
+
 local COLOR_PLATE_NORMAL = vmath.vector4(0.85, 0.22, 0.28, 0.95)
 local COLOR_PLATE_FILL_NORMAL = vmath.vector4(0.24, 0.05, 0.08, 0.95)
 local COLOR_GLOW_NORMAL = vmath.vector4(0.9, 0.15, 0.2, 0.25)
@@ -6,11 +8,30 @@ local COLOR_PLATE_HOVER = vmath.vector4(1.0, 0.35, 0.38, 1.0)
 local COLOR_PLATE_FILL_HOVER = vmath.vector4(0.42, 0.08, 0.12, 1.0)
 local COLOR_GLOW_HOVER = vmath.vector4(1.0, 0.85, 0.25, 0.65)
 
-local BASE_Y = 322
+local function base_pos()
+	return vmath.vector3(layout.get_sell_zone_pos())
+end
+
+-- The bin stays upright on screen; it floats up in portrait and to the
+-- screen-up (world -X) side in landscape.
+local function hover_pos()
+	local p = layout.get_sell_zone_pos()
+	if layout.is_landscape() then
+		return vmath.vector3(p.x - 5, p.y, p.z)
+	end
+	return vmath.vector3(p.x, p.y + 5, p.z)
+end
+
+local function apply_layout()
+	go.set_rotation(vmath.quat_rotation_z(layout.get_upright_rotation()))
+end
 
 function init(self)
 	self.is_visible = false
 	self.is_hovered = false
+	layout.refresh()
+	go.set_position(base_pos())
+	apply_layout()
 
 	go.set("#bg_glow", "tint", COLOR_GLOW_NORMAL)
 	go.set("#plate", "tint", COLOR_PLATE_NORMAL)
@@ -32,8 +53,9 @@ function on_message(self, message_id, message, sender)
 		go.set("#price_label", "text", "+" .. tostring(message.price or 0))
 
 		go.cancel_animations(".", "scale")
-		go.cancel_animations(".", "position.y")
-		go.set(".", "position.y", BASE_Y)
+		go.cancel_animations(".", "position")
+		go.set_position(base_pos())
+		apply_layout()
 		go.set_scale(vmath.vector3(0.01, 0.01, 1.0))
 		go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(1.0, 1.0, 1.0), go.EASING_OUTBACK, 0.2)
 
@@ -52,9 +74,9 @@ function on_message(self, message_id, message, sender)
 
 			-- Pop up scale and float slightly upward
 			go.cancel_animations(".", "scale")
-			go.cancel_animations(".", "position.y")
+			go.cancel_animations(".", "position")
 			go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(1.22, 1.22, 1.0), go.EASING_OUTBACK, 0.15)
-			go.animate(".", "position.y", go.PLAYBACK_ONCE_FORWARD, BASE_Y + 5, go.EASING_OUTBACK, 0.15)
+			go.animate(".", "position", go.PLAYBACK_ONCE_FORWARD, hover_pos(), go.EASING_OUTBACK, 0.15)
 
 			-- Animate lid & coin icon expanding
 			go.cancel_animations("#can_lid", "scale")
@@ -74,9 +96,9 @@ function on_message(self, message_id, message, sender)
 
 			-- Return scale and position to normal
 			go.cancel_animations(".", "scale")
-			go.cancel_animations(".", "position.y")
+			go.cancel_animations(".", "position")
 			go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(1.0, 1.0, 1.0), go.EASING_OUTQUAD, 0.12)
-			go.animate(".", "position.y", go.PLAYBACK_ONCE_FORWARD, BASE_Y, go.EASING_OUTQUAD, 0.12)
+			go.animate(".", "position", go.PLAYBACK_ONCE_FORWARD, base_pos(), go.EASING_OUTQUAD, 0.12)
 
 			-- Reset lid & coin scale
 			go.cancel_animations("#can_lid", "scale")
@@ -111,8 +133,14 @@ function on_message(self, message_id, message, sender)
 		self.is_hovered = false
 
 		go.cancel_animations(".", "scale")
-		go.cancel_animations(".", "position.y")
-		go.animate(".", "position.y", go.PLAYBACK_ONCE_FORWARD, BASE_Y, go.EASING_INQUAD, 0.15)
+		go.cancel_animations(".", "position")
+		go.animate(".", "position", go.PLAYBACK_ONCE_FORWARD, base_pos(), go.EASING_INQUAD, 0.15)
 		go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(0.001, 0.001, 1.0), go.EASING_INBACK, 0.15)
+	elseif message_id == hash("layout") then
+		apply_layout()
+		if self.is_visible and not self.is_hovered then
+			go.cancel_animations(".", "position")
+			go.set_position(base_pos())
+		end
 	end
 end

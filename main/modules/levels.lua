@@ -70,10 +70,18 @@ function M.get_income(level)
 	return math.floor(M.expected_unit_price(level) * units * mult + 0.5)
 end
 
--- Formation templates: role list in priority order. B = boss/captain melee,
--- M = melee, A = archer. Picked by number of squads.
-local SLOTS_FRONT = { { 1, 2 }, { 1, 3 }, { 1, 1 }, { 1, 4 }, { 2, 2 }, { 2, 3 }, { 2, 1 }, { 2, 4 } }
-local SLOTS_BACK = { { 4, 2 }, { 4, 3 }, { 3, 2 }, { 3, 3 }, { 4, 1 }, { 4, 4 }, { 3, 1 }, { 3, 4 } }
+-- Formation templates: cell priority orders. Melee fill the front rows first,
+-- archers the back rows. Each list contains all 16 cells and cells are picked
+-- uniquely, so the generator never indexes past a short template when one role
+-- fields more than 8 squads (the old 8-entry lists could go nil).
+local SLOTS_FRONT = {
+	{ 1, 2 }, { 1, 3 }, { 2, 2 }, { 2, 3 }, { 1, 1 }, { 1, 4 }, { 2, 1 }, { 2, 4 },
+	{ 3, 2 }, { 3, 3 }, { 3, 1 }, { 3, 4 }, { 4, 2 }, { 4, 3 }, { 4, 1 }, { 4, 4 },
+}
+local SLOTS_BACK = {
+	{ 4, 2 }, { 4, 3 }, { 3, 2 }, { 3, 3 }, { 4, 1 }, { 4, 4 }, { 3, 1 }, { 3, 4 },
+	{ 2, 2 }, { 2, 3 }, { 2, 1 }, { 2, 4 }, { 1, 2 }, { 1, 3 }, { 1, 1 }, { 1, 4 },
+}
 
 -- Small deterministic RNG so a level always looks the same
 local function rng(seed)
@@ -135,13 +143,28 @@ local function build_enemies(level)
 	if level <= 3 then n_archers = 1 end
 	local n_melee = count - n_archers
 
+	-- Greedy unique cell allocation: front slots can spill into the back rows
+	-- and vice versa when a role has more than 8 squads.
+	local used_cells = {}
+	local function take_cell(order)
+		for i = 1, #order do
+			local cell = order[i]
+			local key = cell[1] * config.GRID_COLS + cell[2]
+			if not used_cells[key] then
+				used_cells[key] = true
+				return cell
+			end
+		end
+		return { 1, 1 }
+	end
+
 	local slots = {}
 	for i = 1, n_melee do
 		local w = (i <= 2) and 1.3 or 1.0
-		table.insert(slots, { unit_type = MELEE, weight = w, cell = SLOTS_FRONT[i] })
+		table.insert(slots, { unit_type = MELEE, weight = w, cell = take_cell(SLOTS_FRONT) })
 	end
 	for i = 1, n_archers do
-		table.insert(slots, { unit_type = ARCHER, weight = 0.9, cell = SLOTS_BACK[i] })
+		table.insert(slots, { unit_type = ARCHER, weight = 0.9, cell = take_cell(SLOTS_BACK) })
 	end
 	if boss then
 		slots[1].weight = M.is_boss(level) and 4.0 or 2.6

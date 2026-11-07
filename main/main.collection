@@ -4,6 +4,20 @@ instances {
   prototype: "/main/entities/battle_manager/battle_manager.go"
 }
 instances {
+  id: "board_bg"
+  prototype: "/main/entities/board_bg/board_bg.go"
+  position {
+    x: 200.0
+    y: 320.5
+    z: -0.45
+  }
+  scale3 {
+    x: 0.5
+    y: 0.5
+    z: 1.0
+  }
+}
+instances {
   id: "projectile_manager"
   prototype: "/main/entities/projectile_manager/projectile_manager.go"
 }
@@ -28,7 +42,7 @@ instances {
   prototype: "/main/entities/trash_bin/trash_bin.go"
   position {
     x: 200.0
-    y: 322.0
+    y: 348.0
     z: 0.6
   }
 }
