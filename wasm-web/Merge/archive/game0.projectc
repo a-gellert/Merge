@@ -220,7 +220,7 @@ include_dirs =
 defold_min_version = 
 
 [label]
-max_count = 64
+max_count = 128
 subpixels = 1
 
 [profiler]

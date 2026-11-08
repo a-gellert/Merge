@@ -144,7 +144,7 @@ embedded_components {
   "  z: 0.3\n"
   "}\n"
   "text: \"+10\"\n"
-  "font: \"/druid/fonts/druid_text_bold.font\"\n"
+  "font: \"/main/assets/fonts/game_font.font\"\n"
   "material: \"/builtins/fonts/label-df.material\"\n"
   ""
   position {

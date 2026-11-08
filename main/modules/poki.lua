@@ -47,6 +47,47 @@ function M.measure(category, what, action)
 	end
 end
 
+-- Query player language from Poki SDK.
+-- 1) Calls PokiSDK.getLanguage() via JavaScript in HTML5.
+-- 2) Checks poki_sdk.get_url_param("lang") or ("locale").
+-- Returns lowercase base language code (e.g. "en", "es", "ru") or nil.
+function M.get_language()
+	-- 1. Query PokiSDK.getLanguage() in HTML5 environment
+	if html5 and html5.run then
+		local js_code = [[(function(){
+			try {
+				if (window.PokiSDK && typeof window.PokiSDK.getLanguage === 'function') {
+					var l = window.PokiSDK.getLanguage();
+					if (l) return String(l);
+				}
+			} catch(e) {}
+			return '';
+		})()]]
+		local ok, lang = pcall(html5.run, js_code)
+		if ok and lang and type(lang) == "string" and #lang > 0 and lang ~= "null" and lang ~= "undefined" then
+			print("[poki] Language from PokiSDK.getLanguage(): " .. tostring(lang))
+			return lang
+		end
+	end
+
+	-- 2. Query URL parameter through Defold Poki extension
+	local s = sdk()
+	if s and s.get_url_param then
+		local ok, lang = pcall(s.get_url_param, "lang")
+		if ok and lang and type(lang) == "string" and #lang > 0 then
+			print("[poki] Language from poki_sdk.get_url_param('lang'): " .. tostring(lang))
+			return lang
+		end
+		local ok_loc, loc = pcall(s.get_url_param, "locale")
+		if ok_loc and loc and type(loc) == "string" and #loc > 0 then
+			print("[poki] Language from poki_sdk.get_url_param('locale'): " .. tostring(loc))
+			return loc
+		end
+	end
+
+	return nil
+end
+
 -- Natural break after every finished round; a commercial every ROUNDS_PER_BREAK rounds
 function M.level_break(on_complete)
 	rounds_since_break = rounds_since_break + 1

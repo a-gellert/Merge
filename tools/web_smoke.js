@@ -37,7 +37,13 @@ window.PokiSDK = {
   rewardedBreak(o) { console.log('[poki] rewardedBreak'); if (o && o.onStart) o.onStart(); return Promise.resolve(true); },
   measure(a, b, c) { console.log('[poki] measure', a, b, c); },
   setDebug() {}, captureError(e) { console.log('[poki] error', e); },
-  getURLParam() { return null; }, shareableURL() { return Promise.resolve(''); },
+  getURLParam(key) { console.log('[poki] getURLParam', key); return new URLSearchParams(window.location.search).get(key); },
+  getLanguage() {
+    const l = new URLSearchParams(window.location.search).get('lang') || 'en';
+    console.log('[poki] getLanguage called, returning: ' + l);
+    return l;
+  },
+  shareableURL() { return Promise.resolve(''); },
 };
 window.addEventListener('load', () => setTimeout(() => poki_sdk_loaded(), 50));
 </script>`;

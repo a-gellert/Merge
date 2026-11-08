@@ -102,7 +102,8 @@ text('txt_tap', 'drum', 0, -24, 'TAP!', 0.4, GOLD);
 pane('bottom', null, 150, 48, { yanchor: 'bottom' });
 function buy_button(id, x, color, icon) {
   box(id, 'bottom', x, 0, 74, 64, 'btn', color, { slice: 22 });
-  box(id + '_icon', id, 0, 9, 36, 36, icon, WHITE);
+  const iconSize = (icon === 'icon_sword' || icon === 'icon_bow') ? 45 : 36;
+  box(id + '_icon', id, 0, 9, iconSize, iconSize, icon, WHITE);
   box(id + '_coin', id, -14, -17, 14, 14, 'coin');
   text(id + '_price', id, 6, -17, '10', 0.34, WHITE, { w: 120 });
   box(id + '_ad', id, -16, -17, 18, 18, 'icon_ad', WHITE, { disabled: true });
@@ -133,7 +134,7 @@ pane('toast', null, 150, 400, { disabled: true });
 box('toast_rays', 'toast', 0, 15, 240, 240, 'rays', C('#ffe08a', 0.85));
 box('toast_glow', 'toast', 0, 15, 180, 180, 'squad_glow', GOLD);
 box('toast_ring', 'toast', 0, 15, 100, 100, 'squad_ring', WHITE);
-box('toast_sword', 'toast', 0, 15, 88, 88, 'unit_sword_1', WHITE);
+box('toast_sword', 'toast', 0, 15, 110, 110, 'unit_sword_1', WHITE);
 box('toast_badge', 'toast', 34, -14, 44, 44, 'tier_badge', WHITE);
 text('txt_toast_tier', 'toast_badge', 0, 0, '5', 0.58, INK, { outline: [1, 1, 1] });
 text('txt_toast', 'toast', 0, -58, 'NEW TIER!', 0.62, GOLD);
@@ -187,7 +188,7 @@ box('coin_fly', null, -100, -100, 18, 18, 'coin', WHITE, { disabled: true });
 const header = `script: "/main/gui/main.gui_script"
 fonts {
   name: "druid_text_bold"
-  font: "/druid/fonts/druid_text_bold.font"
+  font: "/main/assets/fonts/game_font.font"
 }
 textures {
   name: "game"

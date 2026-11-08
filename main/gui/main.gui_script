@@ -128,6 +128,7 @@ local function update_buy_button(self, prefix, base_color, offer_ad, locked)
 	gui.set_enabled(N(prefix .. "_price"), not offer_ad)
 	gui.set_enabled(N(prefix .. "_ad"), offer_ad)
 	gui.set_enabled(N(prefix .. "_free"), offer_ad)
+	gui.set_text(N(prefix .. "_free"), i18n.get("FREE"))
 
 	local color = base_color
 	if offer_ad then
@@ -513,6 +514,8 @@ end
 
 function init(self)
 	msg.post(".", "acquire_input_focus")
+	-- Query player language from Poki SDK once runtime is initialized
+	i18n.detect_language()
 	self.druid = druid.new(self)
 	self.time = 0
 	self.free_ad_ready_at = 0

@@ -28,7 +28,7 @@ function label(id, [x, y, z], s, color) {
   id: "${id}"
   type: "label"
   data: ${q('size {\n')}
-${lines(['  x: 48.0', '  y: 32.0', '}', 'color {', `  x: ${color[0]}`, `  y: ${color[1]}`, `  z: ${color[2]}`, '}', 'outline {', '  x: 0.09', '  y: 0.1', '  z: 0.16', '}', 'text: "1"', 'font: "/druid/fonts/druid_text_bold.font"', 'material: "/builtins/fonts/label-df.material"'])}
+${lines(['  x: 48.0', '  y: 32.0', '}', 'color {', `  x: ${color[0]}`, `  y: ${color[1]}`, `  z: ${color[2]}`, '}', 'outline {', '  x: 0.09', '  y: 0.1', '  z: 0.16', '}', 'text: "1"', 'font: "/main/assets/fonts/game_font.font"', 'material: "/builtins/fonts/label-df.material"'])}
   ""
   position {
     x: ${x}
@@ -50,9 +50,9 @@ const W = (f, s) => {
   fs.writeFileSync(p, s);
 };
 W('melee/melee.go', script('melee', '/main/entities/melee/melee.script') + sprite('sprite', 'unit_melee', [0, 0, 0], [0.5, 0.5]));
-W('sword/sword.go', script('sword', '/main/entities/sword/sword.script') + sprite('sprite', 'unit_sword', [0, 0, 0], [0.4, 0.4]));
+W('sword/sword.go', script('sword', '/main/entities/sword/sword.script') + sprite('sprite', 'unit_sword', [0, 0, 0], [0.5, 0.5]));
 W('archer/archer.go', script('archer', '/main/entities/archer/archer.script') + sprite('sprite', 'unit_archer', [0, 0, 0], [0.5, 0.5]));
-W('bow/bow.go', script('bow', '/main/entities/bow/bow.script') + sprite('sprite', 'unit_bow', [0, 0, 0], [0.4, 0.4]));
+W('bow/bow.go', script('bow', '/main/entities/bow/bow.script') + sprite('sprite', 'unit_bow', [0, 0, 0], [0.5, 0.5]));
 W('projectile/projectile.go', script('projectile', '/main/entities/projectile/projectile.script') + sprite('sprite', 'arrow', [0, 0, 0], [0.55, 0.55]));
 W('visual_effect/visual_effect.go', script('visual_effect', '/main/entities/visual_effect/visual_effect.script') + sprite('sprite', 'fx_spark', [0, 0, 0], [1, 1]));
 W('grid_cell/grid_cell.go', script('grid_cell', '/main/entities/grid_cell/grid_cell.script') + sprite('sprite', 'cell', [0, 0, 0], [0.84, 0.84]));

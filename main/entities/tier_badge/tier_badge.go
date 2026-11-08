@@ -36,7 +36,7 @@ embedded_components {
   "  z: 0.16\n"
   "}\n"
   "text: \"1\"\n"
-  "font: \"/druid/fonts/druid_text_bold.font\"\n"
+  "font: \"/main/assets/fonts/game_font.font\"\n"
   "material: \"/builtins/fonts/label-df.material\"\n"
   ""
   position {
