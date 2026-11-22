@@ -43,6 +43,10 @@ local bs = require("main.modules.battle_state")
 local cards = require("main.modules.cards")
 local tutorial = require("main.modules.tutorial")
 
+-- The simulator measures the pure combat/level curve; the optional rewarded
+-- revive is a live-game feature and would add a 3 s pause after every loss.
+bs.set_revive_enabled(false)
+
 local function fmt(n)
 	if n >= 1e9 then return string.format("%.1fB", n / 1e9) end
 	if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
@@ -126,6 +130,7 @@ local ch = {w=0,l=0,ratio=0,bt=0,n=0}
 local losses_total = 0
 local level_losses = 0
 local level = 1
+local level_stats = {}
 local milestones = { 150, 300, 600, 900, 1800, 3600, 7200, 10800, 14400 }
 local mi = 1
 
@@ -149,6 +154,13 @@ while level <= MAX_LEVEL do
 	human_time = human_time + 8 + actions * 2.2 + t + 5
 	ch.n = ch.n + 1; ch.bt = ch.bt + t; ch.ratio = ch.ratio + p_pow / e_pow
 	if res.win then ch.w = ch.w + 1 else ch.l = ch.l + 1 end
+	local st = level_stats[level]
+	if not st then
+		st = { attempts = 0, wins = 0, losses = 0 }
+		level_stats[level] = st
+	end
+	st.attempts = st.attempts + 1
+	if res.win then st.wins = st.wins + 1 else st.losses = st.losses + 1 end
 	battles = battles + 1
 	btime_sum = btime_sum + t
 
@@ -184,3 +196,29 @@ end
 print(string.format("levels %d, total %.1f min, losses %d, avg battle %.1fs, best T%d",
 	level - 1, total_time / 60, losses_total, btime_sum / battles, economy.get_best_tier()))
 for _, r in ipairs(rows) do print(r) end
+
+-- Per-level loss rates: reveal paired difficulty spikes (e.g. L14 -> L15).
+-- Requires at least 4 attempts so a single unlucky retry does not dominate.
+local hard = {}
+for lvl, st in pairs(level_stats) do
+	if st.attempts >= 4 then
+		table.insert(hard, {
+			level = lvl,
+			attempts = st.attempts,
+			losses = st.losses,
+			rate = st.losses / st.attempts,
+			step = levels.get_step(lvl),
+		})
+	end
+end
+table.sort(hard, function(a, b)
+	if math.abs(a.rate - b.rate) > 0.001 then return a.rate > b.rate end
+	return a.level < b.level
+end)
+if #hard > 0 then
+	print("hardest levels (attempts >= 4):")
+	for i = 1, math.min(12, #hard) do
+		local h = hard[i]
+		print(string.format("  L%3d step %2d  %5.1f%% losses  (%d/%d)", h.level, h.step, h.rate * 100, h.losses, h.attempts))
+	end
+end

@@ -811,6 +811,14 @@ local function autoplay_tick(self)
 end
 
 function init(self)
+	-- Seed Lua's RNG so lucky shop rolls, card drops and battle timers differ
+	-- between sessions. Defold does not guarantee a time-based seed.
+	local seed = os.time and os.time() or 0
+	if socket and socket.gettime then
+		seed = seed + math.floor((socket.gettime() % 1) * 100000)
+	end
+	math.randomseed(seed)
+
 	self.autoplay = sys.get_config_int("merge.autoplay", 0) == 1
 	self.autoplay_timer = 1.0
 	go.set(BOARD_SPRITE, "tint", vmath.vector4(1, 1, 1, 1))

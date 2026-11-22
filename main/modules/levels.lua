@@ -17,9 +17,19 @@ M.CURVE_B = 4.0
 M.CURVE_C = 0.115
 
 -- Sawtooth multipliers on enemy power, by step inside a 10-level chapter:
--- relief -> climb -> mini-boss (5) -> breather -> climb -> chapter boss (10).
+-- relief -> climb -> pre-boss breather (4) -> mini-boss (5) -> relief (6) ->
+-- climb -> pre-boss breather (9) -> chapter boss (10).
+--
+-- Poki analytics showed that a climb immediately followed by a boss created a
+-- "double spike" (L14 -> 64.9% defeats, L15 -> 56.9%, then players left).
+-- Bosses themselves work (98-100% of players eventually beat them), so the
+-- fix is a valley before every peak: steps 4 and 9 are now easier than step 3/8.
 -- The teeth get sharper with every chapter (amplitude 50% in ch.1 -> 100% from ch.3).
-M.SAWTOOTH = { 0.78, 0.86, 0.93, 1.00, 1.14, 0.90, 1.00, 1.07, 1.14, 1.32 }
+M.SAWTOOTH = { 0.78, 0.86, 0.93, 0.80, 1.14, 0.88, 1.00, 1.07, 0.84, 1.32 }
+
+-- A pre-boss level is a deliberate breather: lower enemy power and extra coins
+-- so the player can rebuild the army before the peak.
+M.PRE_BOSS_INCOME_MULT = 1.3
 
 -- Enemy power in "army units" (how many top-tier squads the player should field).
 -- Early armies are small, so the factor ramps in over the first 50 levels.
@@ -52,6 +62,21 @@ function M.is_mini_boss(level)
 	return M.get_step(level) == 5
 end
 
+-- Steps 4 and 9 are the calm before the storm: a valley in the sawtooth.
+function M.is_pre_boss(level)
+	local step = M.get_step(level)
+	return step == 4 or step == 9
+end
+
+-- Distance (in levels) to the next peak and whether that peak is the chapter
+-- boss. Used by the HUD to show "next boss in N".
+function M.get_next_peak(level)
+	local step = M.get_step(level)
+	if step >= 10 then return 0, true end
+	if step >= 5 then return 10 - step, true end
+	return 5 - step, false
+end
+
 function M.get_difficulty(level)
 	local amp = math.min(1, 0.5 + 0.25 * (M.get_chapter(level) - 1))
 	return 1 + (M.SAWTOOTH[M.get_step(level)] - 1) * amp
@@ -67,6 +92,9 @@ function M.get_income(level)
 	local k = math.min(1, (level - 1) / 25)
 	local units = M.INCOME_EARLY + (M.INCOME_LATE - M.INCOME_EARLY) * k
 	local mult = M.get_difficulty(level) -- bosses pay more
+	if M.is_pre_boss(level) then
+		mult = mult * M.PRE_BOSS_INCOME_MULT
+	end
 	return math.floor(M.expected_unit_price(level) * units * mult + 0.5)
 end
 
@@ -201,6 +229,7 @@ function M.get_level(level_num)
 		income = M.get_income(level_num),
 		is_boss = M.is_boss(level_num),
 		is_mini_boss = M.is_mini_boss(level_num),
+		is_pre_boss = M.is_pre_boss(level_num),
 		chapter = M.get_chapter(level_num),
 		step = M.get_step(level_num),
 	}

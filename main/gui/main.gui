@@ -437,6 +437,267 @@ nodes {
 nodes {
   position {
     x: 150
+    y: 542
+  }
+  size {
+    x: 0
+    y: 0
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  id: "goals"
+  yanchor: YANCHOR_TOP
+  inherit_alpha: true
+  enabled: false
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: -100
+    y: 0
+  }
+  size {
+    x: 94
+    y: 22
+  }
+  color {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "goal_tier"
+  parent: "goals"
+  inherit_alpha: true
+  slice9 {
+    x: 10
+    y: 10
+    z: 10
+    w: 10
+  }
+  alpha: 0.72
+}
+nodes {
+  position {
+    x: -34
+    y: 0
+  }
+  size {
+    x: 18
+    y: 18
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/icon_sword"
+  id: "goal_tier_icon"
+  parent: "goal_tier"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 6
+    y: 0
+  }
+  scale {
+    x: 0.3
+    y: 0.3
+    z: 1
+  }
+  size {
+    x: 80
+    y: 50
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_TEXT
+  text: "0"
+  font: "druid_text_bold"
+  id: "goal_tier_txt"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "goal_tier"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: 0
+  }
+  size {
+    x: 94
+    y: 22
+  }
+  color {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "goal_crate"
+  parent: "goals"
+  inherit_alpha: true
+  slice9 {
+    x: 10
+    y: 10
+    z: 10
+    w: 10
+  }
+  alpha: 0.72
+}
+nodes {
+  position {
+    x: -34
+    y: 0
+  }
+  size {
+    x: 18
+    y: 18
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/drop_crate"
+  id: "goal_crate_icon"
+  parent: "goal_crate"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 6
+    y: 0
+  }
+  scale {
+    x: 0.3
+    y: 0.3
+    z: 1
+  }
+  size {
+    x: 80
+    y: 50
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_TEXT
+  text: "0"
+  font: "druid_text_bold"
+  id: "goal_crate_txt"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "goal_crate"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 100
+    y: 0
+  }
+  size {
+    x: 94
+    y: 22
+  }
+  color {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "goal_boss"
+  parent: "goals"
+  inherit_alpha: true
+  slice9 {
+    x: 10
+    y: 10
+    z: 10
+    w: 10
+  }
+  alpha: 0.72
+}
+nodes {
+  position {
+    x: -34
+    y: 0
+  }
+  size {
+    x: 18
+    y: 18
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/icon_skull"
+  id: "goal_boss_icon"
+  parent: "goal_boss"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 6
+    y: 0
+  }
+  scale {
+    x: 0.3
+    y: 0.3
+    z: 1
+  }
+  size {
+    x: 80
+    y: 50
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_TEXT
+  text: "0"
+  font: "druid_text_bold"
+  id: "goal_boss_txt"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "goal_boss"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 150
     y: 322
   }
   size {
@@ -786,6 +1047,159 @@ nodes {
     z: 0.161
   }
   parent: "drum"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 150
+    y: 136
+  }
+  size {
+    x: 0
+    y: 0
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  id: "revive"
+  yanchor: YANCHOR_BOTTOM
+  inherit_alpha: true
+  enabled: false
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 0
+    y: 0
+  }
+  size {
+    x: 166
+    y: 48
+  }
+  color {
+    x: 0.2
+    y: 0.82
+    z: 0.416
+  }
+  type: TYPE_BOX
+  texture: "game/btn"
+  id: "btn_revive"
+  parent: "revive"
+  inherit_alpha: true
+  slice9 {
+    x: 18
+    y: 18
+    z: 18
+    w: 18
+  }
+}
+nodes {
+  position {
+    x: -44
+    y: 0
+  }
+  size {
+    x: 30
+    y: 30
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/icon_retry"
+  id: "revive_icon"
+  parent: "btn_revive"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 10
+    y: 0
+  }
+  scale {
+    x: 0.38
+    y: 0.38
+    z: 1
+  }
+  size {
+    x: 90
+    y: 50
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_TEXT
+  text: "30%"
+  font: "druid_text_bold"
+  id: "revive_pct"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "btn_revive"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 64
+    y: 13
+  }
+  size {
+    x: 16
+    y: 16
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/icon_ad"
+  id: "revive_ad"
+  parent: "btn_revive"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -32
+  }
+  scale {
+    x: 0.32
+    y: 0.32
+    z: 1
+  }
+  size {
+    x: 200
+    y: 50
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_TEXT
+  text: "3"
+  font: "druid_text_bold"
+  id: "revive_timer"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "revive"
   inherit_alpha: true
   outline_alpha: 1.0
   shadow_alpha: 0.0
@@ -1967,7 +2381,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/coin"
+  texture: "game/icon_star"
   id: "talents_coin_icon"
   parent: "talents_coins_box"
   inherit_alpha: true
@@ -2254,7 +2668,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/coin"
+  texture: "game/icon_star"
   id: "t_buy_coin_melee"
   parent: "btn_t_buy_melee"
   inherit_alpha: true
@@ -2516,7 +2930,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/coin"
+  texture: "game/icon_star"
   id: "t_buy_coin_archer"
   parent: "btn_t_buy_archer"
   inherit_alpha: true
@@ -2778,7 +3192,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/coin"
+  texture: "game/icon_star"
   id: "t_buy_coin_gold"
   parent: "btn_t_buy_gold"
   inherit_alpha: true
@@ -3040,7 +3454,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/coin"
+  texture: "game/icon_star"
   id: "t_buy_coin_start"
   parent: "btn_t_buy_start"
   inherit_alpha: true

@@ -26,9 +26,10 @@
 - **Grids**: $4 \times 4$ Player field at the bottom and $4 \times 4$ Enemy field at the top; a thin gap between them holds the power comparison / trash bin.
 - **Tiers**: every merge multiplies squad HP and damage by 2.2 (`config.TIER_GROWTH`), so a merge is always an upgrade. Warrior counts per tier form readable shapes: 3, 5, 7, 9, 12, 16, 20, 25, 30, 36, 42 (`config.UNIT_COUNTS`).
 - **Economy**: shop sells tier `best_tier - 3`; price grows 18% per purchase inside a level; kill coins are kept on defeat.
+- **Meta**: talents cost medals earned on first-time boss/chapter clears, so permanent upgrades never compete with the coins needed for the current army.
 - **Progression**: procedural 300-level campaign on a two-level sawtooth curve (`levels.lua`), endless afterwards. Tune only with `tools/balance_sim.lua`.
 - **Flow**: no victory/defeat screens: a win starts the next level, a loss restarts the level (`battle_state.finish_battle`).
-- **Monetization**: rewarded free squad on the buy buttons when broke; interstitial every 5 finished rounds (wins and losses), at the post-battle transition (`poki.level_break`, `ROUNDS_PER_BREAK`).
+- **Monetization**: rewarded free squad on the buy buttons when broke; optional rewarded "second wind" on defeat from level 10 (once per session); interstitial every 5 finished rounds (wins and losses), at the post-battle transition (`poki.level_break`, `ROUNDS_PER_BREAK`).
 - **Tutorial (Level 1)**: Hand FSM: Buy (melee) -> Merge -> Fight.
 - **Full design, balance tables, tools and change log**: [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md).
 

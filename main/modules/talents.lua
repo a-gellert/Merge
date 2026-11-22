@@ -7,7 +7,7 @@ local TALENT_DEFS = {
 		icon = "talent_melee",
 		name_key = "TALENT_MELEE_NAME",
 		desc_key = "TALENT_MELEE_DESC",
-		base_cost = 40,
+		base_cost = 2,
 		cost_mult = 1.55,
 		max_level = 25,
 		bonus_per_level = 0.05, -- +5% Melee HP & DPS
@@ -18,7 +18,7 @@ local TALENT_DEFS = {
 		icon = "talent_archer",
 		name_key = "TALENT_ARCHER_NAME",
 		desc_key = "TALENT_ARCHER_DESC",
-		base_cost = 40,
+		base_cost = 2,
 		cost_mult = 1.55,
 		max_level = 25,
 		bonus_per_level = 0.05, -- +5% Archer DPS
@@ -29,7 +29,7 @@ local TALENT_DEFS = {
 		icon = "talent_gold",
 		name_key = "TALENT_GOLD_NAME",
 		desc_key = "TALENT_GOLD_DESC",
-		base_cost = 50,
+		base_cost = 3,
 		cost_mult = 1.60,
 		max_level = 25,
 		bonus_per_level = 0.08, -- +8% Gold from battles and kills
@@ -39,7 +39,7 @@ local TALENT_DEFS = {
 		icon = "talent_start",
 		name_key = "TALENT_START_NAME",
 		desc_key = "TALENT_START_DESC",
-		base_cost = 60,
+		base_cost = 4,
 		cost_mult = 1.65,
 		max_level = 20,
 		bonus_per_level = 10, -- +10 Starting Coins
@@ -52,6 +52,23 @@ local levels = {
 	gold = 0,
 	start = 0,
 }
+
+-- Medals are a meta currency earned for first-time boss/chapter clears.
+-- Talents cost medals, not the coins of the current run, so upgrading never
+-- competes with buying the army the player needs right now.
+local medals = 0
+
+function M.get_medals()
+	return medals
+end
+
+function M.set_medals(value)
+	medals = math.max(0, math.floor(tonumber(value) or 0))
+end
+
+function M.add_medals(amount)
+	medals = medals + math.max(0, math.floor(tonumber(amount) or 0))
+end
 
 function M.get_defs()
 	return TALENT_DEFS
@@ -134,6 +151,7 @@ function M.get_save_data()
 		archer = levels.archer or 0,
 		gold = levels.gold or 0,
 		start = levels.start or 0,
+		medals = medals,
 	}
 end
 
@@ -143,10 +161,12 @@ function M.set_save_data(data)
 	levels.archer = tonumber(data.archer) or 0
 	levels.gold = tonumber(data.gold) or 0
 	levels.start = tonumber(data.start) or 0
+	medals = math.max(0, math.floor(tonumber(data.medals) or 0))
 end
 
 function M.reset()
 	levels = { melee = 0, archer = 0, gold = 0, start = 0 }
+	medals = 0
 end
 
 return M

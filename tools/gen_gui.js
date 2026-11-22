@@ -79,6 +79,17 @@ box('btn_talents', 'top', 126, 0, 32, 32, 'btn', BTN_PURPLE, { slice: 10 });
 box('btn_talents_icon', 'btn_talents', 0, 0, 24, 24, 'icon_talent');
 box('btn_talents_dot', 'btn_talents', 11, 11, 11, 11, 'dot', C('#ff4d6d'), { disabled: true });
 
+// ---------------- GOALS BAR (next tier / crate / boss) ----------------
+pane('goals', null, 150, 542, { yanchor: 'top', disabled: true });
+function goal_pill(id, x, icon, iconSize) {
+  box(id, 'goals', x, 0, 94, 22, 'panel', C('#171a29', 0.72), { slice: 10 });
+  box(id + '_icon', id, -34, 0, iconSize, iconSize, icon);
+  text(id + '_txt', id, 6, 0, '0', 0.30, WHITE, { w: 80 });
+}
+goal_pill('goal_tier', -100, 'icon_sword', 18);
+goal_pill('goal_crate', 0, 'drop_crate', 18);
+goal_pill('goal_boss', 100, 'icon_skull', 18);
+
 // ---------------- POWER PILL (between fields) ----------------
 pane('power', null, 150, 322);
 box('power_bg', 'power', 0, 0, 150, 22, 'panel', C('#171a29', 0.72), { slice: 10 });
@@ -97,6 +108,14 @@ pane('drum', null, 150, 46, { yanchor: 'bottom', disabled: true });
 box('drum_glow', 'drum', 0, 0, 90, 90, 'squad_glow', C('#ffb52e', 0.0));
 box('drum_icon', 'drum', 0, 4, 36, 36, 'icon_bolt', WHITE);
 text('txt_tap', 'drum', 0, -24, 'TAP!', 0.4, GOLD);
+
+// Optional rewarded second wind: a retry icon + 30% is language-neutral.
+pane('revive', null, 150, 136, { yanchor: 'bottom', disabled: true });
+box('btn_revive', 'revive', 0, 0, 166, 48, 'btn', BTN_GREEN, { slice: 18 });
+box('revive_icon', 'btn_revive', -44, 0, 30, 30, 'icon_retry');
+text('revive_pct', 'btn_revive', 10, 0, '30%', 0.38, WHITE, { w: 90 });
+box('revive_ad', 'btn_revive', 64, 13, 16, 16, 'icon_ad');
+text('revive_timer', 'revive', 0, -32, '3', 0.32, GOLD);
 
 // ---------------- BOTTOM PANEL ----------------
 pane('bottom', null, 150, 48, { yanchor: 'bottom' });
@@ -153,7 +172,7 @@ box('talents_border', 'talents_win', 0, 188, 258, 3, 'square', GOLD);
 // Modal Header
 text('txt_talents_title', 'talents_win', -114, 162, 'TALENTS', 0.44, GOLD, { pivot: 'PIVOT_W', w: 120 });
 box('talents_coins_box', 'talents_win', 38, 162, 90, 26, 'panel', C('#0c0f1c', 0.8), { slice: 8 });
-box('talents_coin_icon', 'talents_coins_box', -32, 0, 16, 16, 'coin');
+box('talents_coin_icon', 'talents_coins_box', -32, 0, 16, 16, 'icon_star');
 text('txt_talents_coins', 'talents_coins_box', 6, 0, '0', 0.35, WHITE, { w: 68 });
 
 box('btn_talents_close', 'talents_win', 114, 162, 32, 32, 'btn', C('#e84258'), { slice: 10 });
@@ -178,7 +197,7 @@ for (const t of talentsList) {
 
   const btnId = 'btn_t_buy_' + t.id;
   box(btnId, cardId, 88, -10, 62, 34, 'btn', BTN_GREEN, { slice: 10 });
-  box('t_buy_coin_' + t.id, btnId, -16, 0, 14, 14, 'coin');
+  box('t_buy_coin_' + t.id, btnId, -16, 0, 14, 14, 'icon_star');
   text('txt_t_cost_' + t.id, btnId, 7, 0, '40', 0.32, WHITE, { w: 40 });
   text('txt_t_max_' + t.id, btnId, 0, 0, 'MAX', 0.34, C('#c0c8d8'), { disabled: true });
 }

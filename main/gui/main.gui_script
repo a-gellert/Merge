@@ -165,6 +165,27 @@ local function update_level_pill(self, level)
 	end
 end
 
+local function refresh_goals(self)
+	local best, have, need = battle_state.get_next_tier_progress()
+	if need <= 0 then
+		gui.set_text(N("goal_tier_txt"), string.format("T%d %s", best, i18n.get("MAX")))
+	else
+		gui.set_text(N("goal_tier_txt"), string.format("T%d %d/%d", best + 1, have, need))
+	end
+
+	local crate_have, crate_need = battle_state.get_crate_progress()
+	gui.set_text(N("goal_crate_txt"), string.format("%d/%d", crate_have, crate_need))
+	gui.set_color(N("goal_crate_txt"), crate_have >= crate_need - 1 and COLOR_DOT_DONE or vmath.vector4(1, 1, 1, 1))
+
+	local steps = battle_state.get_next_peak_progress()
+	if steps <= 0 then
+		gui.set_text(N("goal_boss_txt"), i18n.get("BOSS"))
+	else
+		gui.set_text(N("goal_boss_txt"), tostring(steps))
+	end
+	gui.set_color(N("goal_boss_txt"), steps <= 1 and COLOR_SKULL or vmath.vector4(1, 1, 1, 1))
+end
+
 local function refresh_hud(self)
 	gui.set_text(N("txt_coins"), format_number(economy.get_displayed_coins()))
 
@@ -192,7 +213,7 @@ local function refresh_hud(self)
 		pulse(N("btn_merge_dot"), can_merge, 1.4)
 	end
 
-	local can_talent = talents.has_affordable(economy.get_coins())
+	local can_talent = talents.has_affordable(talents.get_medals())
 	gui.set_enabled(N("btn_talents_dot"), can_talent)
 	if can_talent ~= self.can_talent then
 		self.can_talent = can_talent
@@ -203,6 +224,28 @@ local function refresh_hud(self)
 	gui.set_text(N("txt_power_p"), format_number(p))
 	gui.set_text(N("txt_power_e"), format_number(e))
 	gui.set_color(N("txt_power_p"), p >= e and vmath.vector4(0.7, 1, 0.75, 1) or vmath.vector4(0.75, 0.89, 1, 1))
+	refresh_goals(self)
+end
+
+-- Optional rewarded second wind. The battle timer is paused while the ad is
+-- on screen; this function only mirrors the offer into the GUI.
+local function refresh_revive(self)
+	local active, seconds = battle_state.get_revive_offer()
+	if active ~= self.revive_active then
+		self.revive_active = active
+		gui.set_enabled(N("revive"), active)
+		gui.set_enabled(N("btn_revive"), active)
+		if active then
+			pop(N("btn_revive"), 0.7, 1, 0.3)
+			pulse(N("btn_revive"), true, 1.06)
+			sound.play("click", 0.55, 0.8)
+		else
+			pulse(N("btn_revive"), false)
+		end
+	end
+	if active then
+		gui.set_text(N("revive_timer"), tostring(math.max(1, math.ceil(seconds))))
+	end
 end
 
 -- =============================================================================
@@ -350,9 +393,16 @@ local function on_phase_changed(self, phase)
 	end
 	gui.set_enabled(N("btn_talents"), prep)
 	set_bottom_visible(self, prep)
+	gui.set_enabled(N("goals"), prep)
 	gui.set_enabled(N("power"), prep)
 	gui.set_enabled(N("battle_bar"), battle)
 	gui.set_enabled(N("drum"), battle)
+	if not battle then
+		self.revive_active = false
+		gui.set_enabled(N("revive"), false)
+		gui.set_enabled(N("btn_revive"), false)
+		pulse(N("btn_revive"), false)
+	end
 	gui.set_enabled(N("txt_tap"), battle and battle_state.get_current_level() <= 6)
 	gui.set_text(N("txt_tap"), i18n.get("TAP"))
 	if battle then
@@ -403,8 +453,8 @@ end
 -- =============================================================================
 local function refresh_talents(self)
 	gui.set_text(N("txt_talents_title"), i18n.get("TALENTS"))
-	gui.set_text(N("txt_talents_coins"), format_number(economy.get_displayed_coins()))
-	local coins = economy.get_coins()
+	gui.set_text(N("txt_talents_coins"), format_number(talents.get_medals()))
+	local medals = talents.get_medals()
 	local defs = talents.get_defs()
 	for i = 1, #defs do
 		local def = defs[i]
@@ -433,7 +483,7 @@ local function refresh_talents(self)
 			gui.set_enabled(cost_txt, true)
 			gui.set_enabled(max_txt, false)
 			gui.set_text(cost_txt, format_number(cost))
-			local can_afford = coins >= cost
+			local can_afford = medals >= cost
 			gui.set_color(btn, can_afford and COLOR_BTN_BUY or COLOR_OFF)
 		end
 	end
@@ -464,12 +514,12 @@ end
 
 local function on_buy_talent(self, id)
 	if not self.talents_open or busy() then return end
-	local coins = economy.get_coins()
-	if talents.can_afford(id, coins) then
-		local ok, remaining = talents.upgrade(id, coins)
+	local medals = talents.get_medals()
+	if talents.can_afford(id, medals) then
+		local ok, remaining = talents.upgrade(id, medals)
 		if ok then
 			sound.play("talent", 0.9)
-			economy.set_coins(remaining)
+			talents.set_medals(remaining)
 			battle_state.refresh_player_stats()
 			pop(N("btn_t_buy_" .. id), 1.25, 1, 0.2)
 			pop(N("t_icon_" .. id), 1.3, 1, 0.25)
@@ -527,6 +577,7 @@ function init(self)
 	self.forces_ratio = 0.5
 	self.talents_open = false
 	self.can_talent = false
+	self.revive_active = false
 	self.dirty = true
 
 	self.druid:new_button("btn_melee", function() on_buy(self, config.UNIT_MELEE) end)
@@ -558,6 +609,11 @@ function init(self)
 	self.druid:new_button("talents_dim", function() on_close_talents(self) end)
 	self.druid:new_button("talents_win", function() end)
 	self.druid:new_button("btn_talents_close", function() on_close_talents(self) end)
+
+	self.druid:new_button("btn_revive", function()
+		if busy() then return end
+		battle_state.accept_revive()
+	end)
 
 	local defs = talents.get_defs()
 	for i = 1, #defs do
@@ -606,6 +662,8 @@ function update(self, dt)
 		on_phase_changed(self, phase)
 		self.dirty = true
 	end
+
+	refresh_revive(self)
 
 	-- Cheap periodic refresh catches cooldowns and grid changes
 	self.refresh_timer = (self.refresh_timer or 0) - dt

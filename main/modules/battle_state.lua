@@ -14,6 +14,8 @@ local talents = require("main.modules.talents")
 local M = {}
 
 local current_level = 1
+local max_level = 1 -- highest level the player has reached (for first-clear medals)
+local resume_after_victory = false -- saved during the post-battle ad
 local phase = config.PHASE_PREP
 
 local player_squads = {}
@@ -34,6 +36,26 @@ local last_result = nil
 local kill_coins_this_battle = 0
 local sell_zone_pos = vmath.vector3(config.TRASH_BIN_POS)
 
+-- Optional rewarded "second wind": offered once per session, never in the
+-- first two minutes and never before the player has seen a real boss.
+local revive_enabled = true
+local revive_offered = false
+local revive_used = false
+local revive_offer = nil -- { timer = seconds }
+
+local function now_seconds()
+	if socket and socket.gettime then
+		return socket.gettime()
+	end
+	return os.time()
+end
+
+local session_start = now_seconds()
+
+local function session_time()
+	return now_seconds() - session_start
+end
+
 -- Tapping the field during battle: game speed eases up to 2x, player damage +15%
 local tap_timer = 0       -- seconds left until the boost starts fading
 local boost = 0           -- 0..1, eased
@@ -46,6 +68,10 @@ local BOOST_DAMAGE = 1.15
 local SUDDEN_DEATH_TIME = 40 -- after this many battle seconds damage ramps up
 local KILL_SHARE = 0.45      -- share of level income paid for kills (kept on defeat)
 local FINALE_TIME = 1.1      -- seconds of slow-mo after the last squad falls
+local CRATE_WINS = 3         -- wins needed for a wooden crate
+local REVIVE_WINDOW = 3.0    -- seconds the optional rewarded revive is offered
+local REVIVE_MIN_LEVEL = 10  -- do not offer the revive during onboarding
+local REVIVE_MIN_SESSION = 120 -- seconds of session time before the revive is offered
 
 local view_handlers = {}
 local phase_callbacks = {}
@@ -87,6 +113,45 @@ function M.get_time_scale() return time_scale end
 function M.get_battle_time() return battle_time end
 function M.get_rage_drum_active() return tap_timer > 0 end
 function M.get_rage_drum_level() return boost end
+
+-- HUD goals: wins since the last crate, squads at the current best tier and
+-- distance to the next boss/mini-boss.
+function M.get_crate_progress()
+	return rounds_since_crate, CRATE_WINS
+end
+
+function M.get_next_tier_progress()
+	local best = economy.get_best_tier()
+	if best >= config.MAX_TIER then return best, 0, 0 end
+	local counts = {}
+	for i = 1, #player_squads do
+		local sq = player_squads[i]
+		if sq.is_alive and sq.tier == best then
+			counts[sq.unit_type] = (counts[sq.unit_type] or 0) + 1
+		end
+	end
+	-- A merge needs two squads of the SAME unit type.
+	local have = math.max(counts[config.UNIT_MELEE] or 0, counts[config.UNIT_ARCHER] or 0)
+	return best, math.min(2, have), 2
+end
+
+function M.get_next_peak_progress()
+	return levels.get_next_peak(current_level)
+end
+
+function M.set_revive_enabled(enabled)
+	revive_enabled = enabled and true or false
+	if not revive_enabled then revive_offer = nil end
+end
+
+function M.get_session_time()
+	return session_time()
+end
+
+function M.get_revive_offer()
+	if not revive_offer then return false, 0 end
+	return true, math.max(0, revive_offer.timer)
+end
 
 -- The view layer updates this when the window changes orientation, so sell
 -- FX/coins originate from the trash bin the player actually sees.
@@ -419,6 +484,9 @@ function M.save_game()
 	storage.save({
 		version = 2,
 		level = current_level,
+		max_level = max_level,
+		pending_victory = (phase == config.PHASE_VICTORY),
+		pending_crate = pending_crate,
 		coins = economy.get_coins(),
 		best_tier = economy.get_best_tier(),
 		level_buys = economy.get_level_buys(),
@@ -441,6 +509,7 @@ end
 
 function M.load_game()
 	local data = storage.load()
+	resume_after_victory = false
 	if not data or data.version ~= 2 then return false end
 
 	if data.talents then
@@ -448,6 +517,16 @@ function M.load_game()
 	end
 
 	current_level = tonumber(data.level) or 1
+	resume_after_victory = data.pending_victory and true or false
+	if resume_after_victory then
+		-- The player closed the tab during the post-victory interstitial.
+		-- Resume on the next level and keep the earned crate.
+		current_level = current_level + 1
+		pending_crate = data.pending_crate
+	else
+		pending_crate = nil
+	end
+	max_level = math.max(tonumber(data.max_level) or current_level, current_level)
 	rounds_since_crate = tonumber(data.rounds_since_crate) or 0
 	consecutive_losses = tonumber(data.consecutive_losses) or 0
 	economy.set_state(data.coins, data.best_tier, data.level_buys)
@@ -481,12 +560,24 @@ end
 -- =============================================================================
 -- is_resume: continuing a saved session (no new loot, keeps per-level shop prices)
 function M.start_level(level_num, is_retry, is_resume)
+	-- A save made during the post-victory interstitial already points at the
+	-- next level; treat it as a normal new-level start (reset shop prices,
+	-- apply the start bonus, drop the pending crate).
+	if is_resume and resume_after_victory then
+		is_resume = false
+		resume_after_victory = false
+	end
 	current_level = level_num or current_level
 	tap_timer, boost = 0, 0
 	battle_time = 0
 	finale = nil
+	revive_offer = nil
 	time_scale = 1
 	projectiles.clear()
+	if current_level == 1 and not is_retry and not is_resume then
+		revive_offered, revive_used = false, false
+		max_level = 1
+	end
 	if not is_retry and not is_resume then
 		economy.new_level()
 		local start_bonus = talents.get_starting_coins_bonus()
@@ -826,12 +917,61 @@ function M.start_battle()
 	battle_time = 0
 	kill_coins_this_battle = 0
 	finale = nil
+	revive_offer = nil
 	time_scale = 1
 	set_phase(config.PHASE_BATTLE)
 
 	for _, sq in ipairs(player_squads) do prime_squad(sq) end
 	for _, sq in ipairs(enemy_squads) do prime_squad(sq) end
 	view("play_effect", "battle_start", vmath.vector3(200, 322, 0))
+	return true
+end
+
+-- Optional rewarded "second wind". Offered once per session, only after the
+-- onboarding and a couple of minutes of play, so it never teaches players to
+-- lose on purpose. The battle is paused while the ad is running.
+function M.can_offer_revive()
+	return revive_enabled
+		and not revive_offered
+		and not revive_used
+		and phase == config.PHASE_BATTLE
+		and current_level >= REVIVE_MIN_LEVEL
+		and tutorial.is_completed()
+		and session_time() >= REVIVE_MIN_SESSION
+end
+
+local function do_revive()
+	if phase ~= config.PHASE_BATTLE or not revive_offer then return false end
+	revive_offered = true
+	revive_used = true
+	revive_offer = nil
+	finale = nil
+	time_scale = 1
+	for i = 1, #player_squads do
+		local sq = player_squads[i]
+		sq.is_alive = true
+		sq.hp = math.max(1, sq.max_hp * 0.3)
+		sq.alive_units = math.max(1, math.ceil(sq.unit_count * 0.3))
+		prime_squad(sq)
+		view("spawn_squad", sq)
+	end
+	for i = 1, #enemy_squads do
+		enemy_squads[i].target = nil
+	end
+	view("play_effect", "battle_start", vmath.vector3(200, 322, 0))
+	poki.gameplay_start()
+	return true
+end
+
+function M.accept_revive()
+	if not revive_offer or phase ~= config.PHASE_BATTLE then return false end
+	if poki.is_ad_active() then return false end
+	poki.measure("ad", "revive", "interact")
+	poki.rewarded_break("small", function(success)
+		if success then
+			do_revive()
+		end
+	end)
 	return true
 end
 
@@ -937,6 +1077,7 @@ end
 local function finish_battle(win)
 	time_scale = 1
 	finale = nil
+	revive_offer = nil
 	projectiles.clear()
 	poki.gameplay_stop()
 	last_result = {
@@ -948,11 +1089,27 @@ local function finish_battle(win)
 	}
 	if win then
 		poki.measure("level", tostring(current_level), "complete")
+		-- First-time boss/chapter clears pay a meta currency (medals), not the
+		-- coins of the current run: upgrading never competes with buying troops.
+		local first_clear = current_level >= max_level
+		max_level = math.max(max_level, current_level + 1)
+		if first_clear then
+			local medal_reward = 0
+			if levels.is_boss(current_level) then
+				medal_reward = 2
+			elseif levels.is_mini_boss(current_level) then
+				medal_reward = 1
+			end
+			if medal_reward > 0 then
+				talents.add_medals(medal_reward)
+				last_result.medals = medal_reward
+			end
+		end
 		rounds_since_crate = rounds_since_crate + 1
 		if levels.is_boss(current_level) or levels.is_mini_boss(current_level) then
 			pending_crate = { card_type = cards.CARD_UPGRADE, golden = true }
 			last_result.chest = "golden"
-		elseif rounds_since_crate >= 3 then
+		elseif rounds_since_crate >= CRATE_WINS then
 			rounds_since_crate = 0
 			pending_crate = {}
 			last_result.chest = "wood"
@@ -973,10 +1130,17 @@ end
 
 function M.update_battle(real_dt)
 	if phase ~= config.PHASE_BATTLE then return end
+	-- Pause the simulation while a Poki ad is on screen; the revive offer
+	-- must not tick down while the player cannot see the button.
+	if poki.is_ad_active() then return end
 
 	-- Slow-mo finale after the last squad falls
 	if finale then
 		finale.timer = finale.timer - real_dt
+		if revive_offer then
+			revive_offer.timer = revive_offer.timer - real_dt
+			if revive_offer.timer <= 0 then revive_offer = nil end
+		end
 		time_scale = math.min(1, time_scale + real_dt * 0.6)
 		if finale.timer <= 0 then
 			finish_battle(finale.win)
@@ -1000,7 +1164,15 @@ function M.update_battle(real_dt)
 		local e_alive = count_alive(enemy_squads)
 		if e_alive == 0 or p_alive == 0 then
 			local win = (e_alive == 0)
-			finale = { win = win, timer = FINALE_TIME }
+			local offer_revive = (not win) and M.can_offer_revive()
+			local finale_time = FINALE_TIME
+			if offer_revive then
+				finale_time = REVIVE_WINDOW
+				revive_offer = { timer = REVIVE_WINDOW }
+				revive_offered = true
+				poki.measure("ad", "revive", "visible")
+			end
+			finale = { win = win, timer = finale_time }
 			time_scale = 0.3
 			view("play_effect", win and "victory_burst" or "defeat_burst", vmath.vector3(200, 322, 0))
 		end
@@ -1090,6 +1262,7 @@ function M.debug_setup(level)
 	economy.register_tier(top)
 	tutorial.set_completed(true)
 	current_level = level
+	max_level = math.max(max_level, level)
 	local plan = { top, top - 1, top - 1, top - 2, top - 2, top - 2, top - 3, top - 3, top - 3, top - 3 }
 	for i, t in ipairs(plan) do
 		local unit_type = (i % 3 == 0) and config.UNIT_ARCHER or config.UNIT_MELEE
