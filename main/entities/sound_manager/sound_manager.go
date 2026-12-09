@@ -108,3 +108,14 @@ embedded_components {
   "speed: 1.0\n"
   ""
 }
+embedded_components {
+  id: "sound_lightning"
+  type: "sound"
+  data: "sound: \"/main/assets/sounds/lightning.wav\"\n"
+  "looping: 0\n"
+  "group: \"master\"\n"
+  "gain: 1.0\n"
+  "pan: 0.0\n"
+  "speed: 1.0\n"
+  ""
+}

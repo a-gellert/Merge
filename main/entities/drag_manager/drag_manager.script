@@ -5,6 +5,7 @@ local layout = require("main.modules.layout")
 local tutorial = require("main.modules.tutorial")
 local poki = require("main.modules.poki")
 local cards = require("main.modules.cards")
+local economy = require("main.modules.economy")
 
 local GUI_URL = "main:/main_gui#main"
 
@@ -82,6 +83,9 @@ function on_input(self, action_id, action)
 	local world_pos = get_world_pos(self, action)
 
 	if action.pressed then
+		if battle_state.get_pending_card_choice() then
+			return false
+		end
 		if not tutorial.is_merge_allowed() then
 			return false
 		end
@@ -147,10 +151,11 @@ function on_input(self, action_id, action)
 					end
 
 					-- Highlight matching merge pairs on field with golden pulse!
+					local will_record = (item.tier + 1 > economy.get_best_tier())
 					local all_player = battle_state.get_player_squads()
 					for _, other in ipairs(all_player) do
 						if other.id ~= item.id and other.unit_type == item.unit_type and other.tier == item.tier and other.go_id and go.exists(other.go_id) then
-							msg.post(other.go_id, "merge_hint", { active = true })
+							msg.post(other.go_id, "merge_hint", { active = true, new_tier = will_record })
 						end
 					end
 					return true

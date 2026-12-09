@@ -24,7 +24,9 @@ local cards_on_field = {}
 local crates_on_field = {}
 local rounds_since_crate = 0
 local consecutive_losses = 0
+local win_streak = 0
 local pending_crate = nil -- crate earned on victory, dropped at the start of next level
+local pending_card_choice = nil -- { row, col, options = { card1, card2, card3 } }
 local next_squad_id = 1
 local next_card_id = 1
 local next_crate_id = 1
@@ -32,6 +34,7 @@ local next_crate_id = 1
 local battle_time = 0
 local finale = nil        -- { win = bool, timer = sec } slow-mo outro before result
 local time_scale = 1
+local hit_stop_timer = 0
 local last_result = nil
 local kill_coins_this_battle = 0
 local sell_zone_pos = vmath.vector3(config.TRASH_BIN_POS)
@@ -63,12 +66,32 @@ local TAP_HOLD = 0.45
 local BOOST_RISE = 1.1    -- per second (0 -> 1 takes about 0.9 s)
 local BOOST_FALL = 1.8
 local BOOST_SPEED = 1     -- extra speed at full boost (1 + 1 = 2x)
-local BOOST_DAMAGE = 1.15
+local BOOST_DAMAGE = 1.05
+
+-- Tap Lightning: every tap fires a small electric discharge (mini_zap) on the
+-- nearest enemy, and 8 taps (with anti-autoclicker ICD) unleash a full thunderbolt.
+-- Both scale from player DPS and cap by % of enemy max HP so active tapping
+-- feels snappy without breaking the difficulty curve.
+local lightning_charge = 0
+local lightning_cd = 0
+local lightning_tap_icd = 0
+local LIGHTNING_CHARGE_PER_TAP = 0.125 -- 8 taps per big strike
+local LIGHTNING_TAP_ICD = 0.12         -- min interval between damage/charge ticks
+local LIGHTNING_COOLDOWN = 4.0         -- min real seconds between big strikes
+local LIGHTNING_RADIUS = 52            -- splash radius around big strike impact
+local MINI_ZAP_DPS_MULT = 0.012        -- 1.2% of 1s player DPS per tap tick
+local MINI_ZAP_MAX_HP_CAP = 0.0025     -- max 0.25% normal squad HP per mini zap
+local MINI_ZAP_BOSS_HP_CAP = 0.0015    -- max 0.15% boss squad HP per mini zap
+local LIGHTNING_DPS_MULT = 0.65        -- 0.65s of player alive army DPS per big strike
+local LIGHTNING_MAX_HP_CAP = 0.08      -- max % of normal squad HP per big strike
+local LIGHTNING_BOSS_HP_CAP = 0.04     -- max % of boss squad HP per big strike
 
 local SUDDEN_DEATH_TIME = 40 -- after this many battle seconds damage ramps up
 local KILL_SHARE = 0.45      -- share of level income paid for kills (kept on defeat)
 local FINALE_TIME = 1.1      -- seconds of slow-mo after the last squad falls
 local CRATE_WINS = 3         -- wins needed for a wooden crate
+local WIN_STREAK_STEP = 0.03 -- +3% victory gold per win starting from 2nd consecutive win
+local WIN_STREAK_MAX = 5     -- max +15% bonus at 6+ win streak
 local REVIVE_WINDOW = 3.0    -- seconds the optional rewarded revive is offered
 local REVIVE_MIN_LEVEL = 10  -- do not offer the revive during onboarding
 local REVIVE_MIN_SESSION = 120 -- seconds of session time before the revive is offered
@@ -77,6 +100,7 @@ local view_handlers = {}
 local phase_callbacks = {}
 local level_callbacks = {}
 local new_tier_callbacks = {}
+local card_choice_callbacks = {}
 
 projectiles.init(config.PROJECTILE_POOL_SIZE)
 
@@ -94,11 +118,17 @@ end
 function M.on_phase_change(cb) table.insert(phase_callbacks, cb) end
 function M.on_level_change(cb) table.insert(level_callbacks, cb) end
 function M.on_new_tier(cb) table.insert(new_tier_callbacks, cb) end
+function M.on_card_choice(cb) table.insert(card_choice_callbacks, cb) end
 
 function M.clear_ui_callbacks()
 	phase_callbacks = {}
 	level_callbacks = {}
 	new_tier_callbacks = {}
+	card_choice_callbacks = {}
+end
+
+function M.get_pending_card_choice()
+	return pending_card_choice
 end
 
 function M.get_current_level() return current_level end
@@ -108,11 +138,20 @@ function M.get_enemy_squads() return enemy_squads end
 function M.get_cards() return cards_on_field end
 function M.get_crates() return crates_on_field end
 function M.get_consecutive_losses() return consecutive_losses end
+function M.get_win_streak() return win_streak end
+function M.get_streak_bonus()
+	return math.min(WIN_STREAK_MAX, math.max(0, win_streak - 1)) * WIN_STREAK_STEP
+end
+function M.get_streak_bonus_pct()
+	return math.floor(M.get_streak_bonus() * 100 + 0.5)
+end
 function M.get_last_result() return last_result end
 function M.get_time_scale() return time_scale end
 function M.get_battle_time() return battle_time end
 function M.get_rage_drum_active() return tap_timer > 0 end
 function M.get_rage_drum_level() return boost end
+function M.get_lightning_charge() return lightning_charge end
+function M.get_lightning_cooldown() return lightning_cd end
 
 -- HUD goals: wins since the last crate, squads at the current best tier and
 -- distance to the next boss/mini-boss.
@@ -193,6 +232,28 @@ function M.get_forces_ratio()
 	return p / (p + e), p, e
 end
 
+function M.get_clutch_tension()
+	if phase ~= config.PHASE_BATTLE or finale then return false end
+	local p_alive, e_alive = 0, 0
+	for i = 1, #player_squads do
+		if player_squads[i].is_alive then p_alive = p_alive + 1 end
+	end
+	for i = 1, #enemy_squads do
+		local sq = enemy_squads[i]
+		if sq.is_alive then
+			e_alive = e_alive + 1
+			if sq.is_boss and sq.hp / math.max(1, sq.max_hp) <= 0.25 then
+				return true
+			end
+		end
+	end
+	if p_alive <= 2 and e_alive <= 2 then
+		local r = M.get_forces_ratio()
+		return r >= 0.34 and r <= 0.66
+	end
+	return false
+end
+
 local function set_phase(new_phase)
 	phase = new_phase
 	view("phase_changed", phase)
@@ -226,7 +287,7 @@ local function apply_stats(sq)
 			t_mult = talents.get_archer_multiplier()
 		end
 	end
-	sq.max_hp = stats.max_hp * hp_mult * (sq.unit_type == config.UNIT_MELEE and t_mult or 1.0)
+	sq.max_hp = stats.max_hp * hp_mult * t_mult
 	sq.hp = sq.max_hp
 	sq.damage = stats.damage * t_mult
 	sq.attack_interval = stats.attack_interval
@@ -362,6 +423,28 @@ function M.try_spawn_pity_crate()
 	return true
 end
 
+local function roll_golden_chest_options(forced_first)
+	local first = forced_first or cards.CARD_UPGRADE
+	local pool = {}
+	for _, ct in ipairs(cards.ALL_CARDS) do
+		if ct ~= first then
+			table.insert(pool, ct)
+		end
+	end
+	-- Fisher-Yates shuffle on remaining 5 cards
+	for i = #pool, 2, -1 do
+		local j = math.random(1, i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+	local opts = { first, pool[1], pool[2] }
+	-- Shuffle slot order so the rare card can appear in any slot
+	for i = 3, 2, -1 do
+		local j = math.random(1, i)
+		opts[i], opts[j] = opts[j], opts[i]
+	end
+	return opts
+end
+
 function M.open_crate(crate_item)
 	if not crate_item or not crate_item.is_crate then return false end
 	grid.set_player_item(crate_item.row, crate_item.col, nil)
@@ -372,20 +455,53 @@ function M.open_crate(crate_item)
 		end
 	end
 	local r, c = crate_item.row, crate_item.col
-	local card_type = crate_item.forced_card_type or cards.get_random_card_type()
+	local is_golden = crate_item.is_golden and true or false
+	-- 15% chance a regular wooden crate surprises the player by flashing Gold!
+	local golden_proc = false
+	if not is_golden and math.random() < 0.15 then
+		is_golden = true
+		golden_proc = true
+	end
+
+	local card_type = crate_item.forced_card_type or (is_golden and cards.CARD_UPGRADE or cards.get_random_card_type())
 	local spawn = function()
 		if grid.get_player_item(r, c) == nil then
 			M.spawn_card(card_type, r, c)
-			M.save_game()
 		end
+		-- Golden crates also have a chance to drop a bonus battle buff card on an empty cell!
+		if is_golden then
+			local er, ec = grid.find_first_empty_player_cell()
+			if er and ec and math.random() < 0.65 then
+				local buffs = { cards.CARD_FIRE, cards.CARD_SHIELD, cards.CARD_RAGE }
+				M.spawn_card(buffs[math.random(1, #buffs)], er, ec)
+			end
+		end
+		M.save_game()
 	end
-	view("play_effect", "crate_open", crate_item.home_pos, { golden = crate_item.is_golden })
+	view("play_effect", "crate_open", crate_item.home_pos, { golden = is_golden, golden_proc = golden_proc })
 	if view_handlers.despawn_crate then
-		view_handlers.despawn_crate(crate_item, spawn)
+		view_handlers.despawn_crate(crate_item, spawn, golden_proc)
 	else
 		spawn()
 	end
 	return true
+end
+
+function M.pick_crate_card(index)
+	if not pending_card_choice then return false end
+	local choice = pending_card_choice
+	local card_type = choice.options[index] or choice.options[1]
+	pending_card_choice = nil
+
+	local r, c = choice.row, choice.col
+	if not r or not c or grid.get_player_item(r, c) ~= nil then
+		r, c = grid.find_first_empty_player_cell()
+	end
+	if r and c then
+		M.spawn_card(card_type, r, c)
+	end
+	M.save_game()
+	return true, card_type
 end
 
 function M.apply_card(card_item, target)
@@ -487,12 +603,15 @@ function M.save_game()
 		max_level = max_level,
 		pending_victory = (phase == config.PHASE_VICTORY),
 		pending_crate = pending_crate,
+		pending_card_choice = pending_card_choice,
 		coins = economy.get_coins(),
 		best_tier = economy.get_best_tier(),
 		level_buys = economy.get_level_buys(),
+		lucky_heat = economy.get_lucky_heat(),
 		tutorial_done = tutorial.is_completed(),
 		rounds_since_crate = rounds_since_crate,
 		consecutive_losses = consecutive_losses,
+		win_streak = win_streak,
 		player_squads = squads_save,
 		cards = cards_save,
 		crates = crates_save,
@@ -523,13 +642,16 @@ function M.load_game()
 		-- Resume on the next level and keep the earned crate.
 		current_level = current_level + 1
 		pending_crate = data.pending_crate
+		pending_card_choice = nil
 	else
 		pending_crate = nil
+		pending_card_choice = nil -- chest_modal removed in v16; ignore legacy saved modals
 	end
 	max_level = math.max(tonumber(data.max_level) or current_level, current_level)
 	rounds_since_crate = tonumber(data.rounds_since_crate) or 0
 	consecutive_losses = tonumber(data.consecutive_losses) or 0
-	economy.set_state(data.coins, data.best_tier, data.level_buys)
+	win_streak = tonumber(data.win_streak) or 0
+	economy.set_state(data.coins, data.best_tier, data.level_buys, data.lucky_heat)
 	if data.tutorial_done then
 		tutorial.set_completed(true)
 	end
@@ -569,14 +691,17 @@ function M.start_level(level_num, is_retry, is_resume)
 	end
 	current_level = level_num or current_level
 	tap_timer, boost = 0, 0
+	lightning_charge, lightning_cd, lightning_tap_icd = 0, 0, 0
 	battle_time = 0
 	finale = nil
 	revive_offer = nil
 	time_scale = 1
+	hit_stop_timer = 0
 	projectiles.clear()
 	if current_level == 1 and not is_retry and not is_resume then
 		revive_offered, revive_used = false, false
 		max_level = 1
+		win_streak = 0
 	end
 	if not is_retry and not is_resume then
 		economy.new_level()
@@ -640,6 +765,7 @@ function M.start_level(level_num, is_retry, is_resume)
 	for _, e in ipairs(level_data.enemies) do
 		local sq = create_squad_data(config.TEAM_ENEMY, e.unit_type, e.tier, e.row, e.col)
 		sq.is_boss = e.is_boss
+		sq.boss_variant = e.boss_variant
 		sq.coin_value = income * KILL_SHARE * sq.power / math.max(1, total_power)
 		table.insert(enemy_squads, sq)
 		grid.set_enemy_squad(e.row, e.col, sq)
@@ -723,8 +849,11 @@ function M.buy_unit(unit_type)
 	if not economy.spend_for_buy() then return false end
 
 	local tier = economy.get_shop_tier()
-	local lucky = (not tut_buy) and current_level > 2 and math.random() < config.SHOP_LUCKY_CHANCE
+	local lucky = (not tut_buy) and current_level > 2 and math.random() < economy.get_lucky_chance()
 	if lucky then tier = tier + 1 end
+	if (not tut_buy) and current_level > 2 then
+		economy.record_buy_lucky(lucky)
+	end
 
 	local squad = add_player_squad(unit_type, tier, r, c)
 	if lucky then
@@ -796,6 +925,23 @@ end
 function M.can_auto_merge()
 	if phase ~= config.PHASE_PREP then return false end
 	return M.find_merge_pair() ~= nil
+end
+
+function M.will_merge_unlock_new_tier()
+	if phase ~= config.PHASE_PREP then return false end
+	local best = economy.get_best_tier()
+	for i = 1, #player_squads do
+		local s1 = player_squads[i]
+		if s1.is_alive and s1.tier == best and s1.tier < config.MAX_TIER then
+			for j = i + 1, #player_squads do
+				local s2 = player_squads[j]
+				if s2.is_alive and s2.tier == s1.tier and s2.unit_type == s1.unit_type then
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 -- Merge every available pair (lowest tiers first, cascades included).
@@ -889,11 +1035,95 @@ end
 -- =============================================================================
 -- BATTLE
 -- =============================================================================
+local function get_player_alive_dps()
+	local dps = 0
+	for i = 1, #player_squads do
+		local sq = player_squads[i]
+		if sq.is_alive and sq.attack_interval > 0 then
+			local frac = math.max(0.25, sq.alive_units / math.max(1, sq.unit_count))
+			dps = dps + (sq.damage / sq.attack_interval) * frac
+		end
+	end
+	return dps
+end
+
+local function find_enemy_near(tap_pos)
+	local ref_x = tap_pos and tap_pos.x or 200
+	local ref_y = tap_pos and tap_pos.y or 420
+	local primary, best_d2 = nil, math.huge
+	for i = 1, #enemy_squads do
+		local sq = enemy_squads[i]
+		if sq.is_alive then
+			local dx = sq.current_pos.x - ref_x
+			local dy = sq.current_pos.y - ref_y
+			local d2 = dx * dx + dy * dy
+			if d2 < best_d2 then
+				best_d2 = d2
+				primary = sq
+			end
+		end
+	end
+	return primary
+end
+
+local function trigger_lightning(tap_pos)
+	local primary = find_enemy_near(tap_pos)
+	if not primary then return false end
+
+	lightning_charge = 0
+	lightning_cd = LIGHTNING_COOLDOWN
+
+	local impact = vmath.vector3(primary.current_pos)
+	local base_dmg = get_player_alive_dps() * LIGHTNING_DPS_MULT
+	if base_dmg <= 0 then return false end
+
+	local r2 = LIGHTNING_RADIUS * LIGHTNING_RADIUS
+	for i = 1, #enemy_squads do
+		local sq = enemy_squads[i]
+		if sq.is_alive then
+			local dx = sq.current_pos.x - impact.x
+			local dy = sq.current_pos.y - impact.y
+			local d2 = dx * dx + dy * dy
+			if sq == primary or d2 <= r2 then
+				local mult = (sq == primary) and 1.0 or 0.5
+				local cap_ratio = sq.is_boss and LIGHTNING_BOSS_HP_CAP or LIGHTNING_MAX_HP_CAP
+				local dmg = math.min(base_dmg * mult, sq.max_hp * cap_ratio)
+				if dmg > 0 then
+					M.apply_damage(sq, dmg, sq.current_pos.x, sq.current_pos.y)
+				end
+			end
+		end
+	end
+
+	view("play_effect", "lightning_strike", impact, { is_boss = primary.is_boss })
+	return true
+end
+
 function M.tap_battle_drum(tap_pos)
 	if phase ~= config.PHASE_BATTLE or finale then return false end
 	tap_timer = TAP_HOLD
 	if tap_pos then
 		view("play_effect", "drum_tap", tap_pos)
+	end
+	local target = find_enemy_near(tap_pos)
+	local zap_pos = target and vmath.vector3(target.current_pos) or (tap_pos and vmath.vector3(tap_pos))
+	if zap_pos then
+		view("play_effect", "mini_zap", zap_pos)
+	end
+	if lightning_tap_icd <= 0 then
+		lightning_tap_icd = LIGHTNING_TAP_ICD
+		if target then
+			local base_dmg = get_player_alive_dps() * MINI_ZAP_DPS_MULT
+			local cap_ratio = target.is_boss and MINI_ZAP_BOSS_HP_CAP or MINI_ZAP_MAX_HP_CAP
+			local dmg = math.min(base_dmg, target.max_hp * cap_ratio)
+			if dmg > 0 then
+				M.apply_damage(target, dmg, target.current_pos.x, target.current_pos.y)
+			end
+		end
+		lightning_charge = math.min(1.0, lightning_charge + LIGHTNING_CHARGE_PER_TAP)
+		if lightning_charge >= 1.0 and lightning_cd <= 0 then
+			trigger_lightning(tap_pos)
+		end
 	end
 	return true
 end
@@ -909,6 +1139,7 @@ end
 
 function M.start_battle()
 	if phase ~= config.PHASE_PREP then return false end
+	if pending_card_choice then return false end
 	if #player_squads == 0 then return false end
 
 	poki.gameplay_start()
@@ -918,7 +1149,11 @@ function M.start_battle()
 	kill_coins_this_battle = 0
 	finale = nil
 	revive_offer = nil
+	lightning_charge = 0
+	lightning_cd = 0
+	lightning_tap_icd = 0
 	time_scale = 1
+	hit_stop_timer = 0
 	set_phase(config.PHASE_BATTLE)
 
 	for _, sq in ipairs(player_squads) do prime_squad(sq) end
@@ -947,6 +1182,7 @@ local function do_revive()
 	revive_offer = nil
 	finale = nil
 	time_scale = 1
+	hit_stop_timer = 0
 	for i = 1, #player_squads do
 		local sq = player_squads[i]
 		sq.is_alive = true
@@ -1049,6 +1285,9 @@ function M.apply_damage(squad, amount, hit_x, hit_y)
 	if squad.hp <= 0 then
 		squad.is_alive = false
 		squad.alive_units = 0
+		if squad.is_boss and not finale then
+			hit_stop_timer = 0.09
+		end
 		view("play_effect", "squad_death", vmath.vector3(squad.current_pos), {
 			tier = squad.tier, team = squad.team, is_boss = squad.is_boss,
 		})
@@ -1076,35 +1315,28 @@ end
 
 local function finish_battle(win)
 	time_scale = 1
+	hit_stop_timer = 0
 	finale = nil
 	revive_offer = nil
 	projectiles.clear()
 	poki.gameplay_stop()
+	if win then
+		win_streak = win_streak + 1
+	else
+		win_streak = 0
+	end
+	local streak_mult = win and (1 + M.get_streak_bonus()) or 1
 	last_result = {
 		win = win,
 		level = current_level,
 		kill_coins = kill_coins_this_battle,
-		win_reward = win and math.floor(M.get_win_reward() * talents.get_gold_multiplier()) or 0,
+		win_reward = win and math.floor(M.get_win_reward() * talents.get_gold_multiplier() * streak_mult) or 0,
 		is_boss = levels.is_boss(current_level),
+		win_streak = win_streak,
 	}
 	if win then
 		poki.measure("level", tostring(current_level), "complete")
-		-- First-time boss/chapter clears pay a meta currency (medals), not the
-		-- coins of the current run: upgrading never competes with buying troops.
-		local first_clear = current_level >= max_level
 		max_level = math.max(max_level, current_level + 1)
-		if first_clear then
-			local medal_reward = 0
-			if levels.is_boss(current_level) then
-				medal_reward = 2
-			elseif levels.is_mini_boss(current_level) then
-				medal_reward = 1
-			end
-			if medal_reward > 0 then
-				talents.add_medals(medal_reward)
-				last_result.medals = medal_reward
-			end
-		end
 		rounds_since_crate = rounds_since_crate + 1
 		if levels.is_boss(current_level) or levels.is_mini_boss(current_level) then
 			pending_crate = { card_type = cards.CARD_UPGRADE, golden = true }
@@ -1154,6 +1386,16 @@ function M.update_battle(real_dt)
 	else
 		tap_timer = 0
 		boost = math.max(0, boost - real_dt * BOOST_FALL)
+	end
+	if lightning_cd > 0 then
+		lightning_cd = math.max(0, lightning_cd - real_dt)
+	end
+	if lightning_tap_icd > 0 then
+		lightning_tap_icd = math.max(0, lightning_tap_icd - real_dt)
+	end
+	if hit_stop_timer > 0 and not finale then
+		hit_stop_timer = hit_stop_timer - real_dt
+		return
 	end
 
 	local dt = real_dt * time_scale * (1 + boost * BOOST_SPEED)

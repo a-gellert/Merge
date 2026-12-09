@@ -12,7 +12,8 @@ const sounds = [
   'victory',
   'defeat',
   'new_tier',
-  'talent'
+  'talent',
+  'lightning'
 ];
 
 let content = '';

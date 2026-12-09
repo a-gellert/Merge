@@ -11,6 +11,23 @@ local rounds_since_break = 0
 -- Interstitial once every N finished rounds (wins and losses count the same).
 -- Poki additionally throttles commercial breaks on its side.
 M.ROUNDS_PER_BREAK = 5
+-- Set to false to disable interstitial ads (commercial breaks) completely.
+-- Rewarded ads (free squad, second wind) remain active.
+M.INTERSTITIAL_ENABLED = false
+
+function M.is_interstitial_enabled()
+	if not M.INTERSTITIAL_ENABLED then return false end
+	if sys and sys.get_config_int then
+		if sys.get_config_int("merge.interstitial", 1) == 0 then
+			return false
+		end
+	end
+	return true
+end
+
+function M.set_interstitial_enabled(enabled)
+	M.INTERSTITIAL_ENABLED = enabled and true or false
+end
 
 local function sdk()
 	return rawget(_G, "poki_sdk")
@@ -90,6 +107,10 @@ end
 
 -- Natural break after every finished round; a commercial every ROUNDS_PER_BREAK rounds
 function M.level_break(on_complete)
+	if not M.is_interstitial_enabled() then
+		if on_complete then on_complete() end
+		return
+	end
 	rounds_since_break = rounds_since_break + 1
 	if rounds_since_break < M.ROUNDS_PER_BREAK then
 		if on_complete then on_complete() end
@@ -100,6 +121,10 @@ function M.level_break(on_complete)
 end
 
 function M.commercial_break(on_complete)
+	if not M.is_interstitial_enabled() then
+		if on_complete then on_complete() end
+		return
+	end
 	local s = sdk()
 	if not (s and s.commercial_break) then
 		if on_complete then on_complete() end

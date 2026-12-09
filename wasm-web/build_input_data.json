@@ -1,15 +1,15 @@
 {
   "project_git" : {
-    "sha1" : "30000a3fc7ed0d34dd57df6b55ddfbc72bc41d02",
+    "sha1" : "4fd0843302577b7aaa703c717a5d05f0aa31da42",
     "origin" : "https://github.com/a-gellert/Merge.git",
     "branch" : "main"
   },
   "bob_arguments" : {
-    "sha1" : "a81dbb0478e8b73931dc2d671563204f6ac0ef82",
-    "version" : "1.14.0",
-    "timestamp" : "2026-10-12 11:39:45"
+    "sha1" : "ee283d4dad9fa451dd6399d83602e1dc25133681",
+    "version" : "1.14.1",
+    "timestamp" : "2026-11-10 10:43:16"
   },
-  "defold_sdk" : "a81dbb0478e8b73931dc2d671563204f6ac0ef82",
+  "defold_sdk" : "ee283d4dad9fa451dd6399d83602e1dc25133681",
   "dependencies" : [ {
     "url" : "https://github.com/defold/extension-poki-sdk/archive/refs/heads/main.zip",
     "commit-sha1" : "3e0c3296e6c4a27b99387d9c54d06626daa94b89",
@@ -20,8 +20,8 @@
     "payload-sha1" : "23cde74eb8d1474c64e7f551b88772208687c89b"
   }, {
     "url" : "https://github.com/britzl/defold-orthographic/archive/master.zip",
-    "commit-sha1" : "387370806f7689114ade6d77f98a4341e6b5c062",
-    "payload-sha1" : "96cb51bbc0957995bc89cf87c4eecfd372a1af63"
+    "commit-sha1" : "ea8437b94c86174eeb03163a51c41d6744b0490f",
+    "payload-sha1" : "247e656c37c686c7c1fab50494f45c71ee45927e"
   }, {
     "url" : "https://github.com/Insality/defold-event/archive/refs/tags/14.zip",
     "commit-sha1" : "3e841089340598d428bacb2acd349afa2d6e6ccf",

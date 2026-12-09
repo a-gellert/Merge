@@ -1,4 +1,5 @@
 local config = require("main.modules.config")
+local talents = require("main.modules.talents")
 
 local M = {}
 
@@ -7,6 +8,7 @@ local displayed_coins = config.START_COINS
 local best_tier = 1        -- highest tier ever owned (drives shop tier)
 local level_buys = 0       -- purchases made during the current level
 local level_earned = 0
+local lucky_heat = 0         -- builds anticipation toward a lucky +1 tier shop proc
 local on_change_callbacks = {}
 local on_earn_callbacks = {}
 
@@ -45,7 +47,8 @@ end
 
 function M.get_buy_cost()
 	local value = config.get_tier_value(M.get_shop_tier())
-	return math.floor(config.PRICE_BASE * value * config.PRICE_LEVEL_STEP ^ level_buys + 0.5)
+	local disc = talents.get_shop_cost_multiplier()
+	return math.max(1, math.floor(config.PRICE_BASE * value * (config.PRICE_LEVEL_STEP ^ level_buys) * disc + 0.5))
 end
 
 function M.can_afford_buy()
@@ -56,17 +59,41 @@ function M.get_level_buys()
 	return level_buys
 end
 
+function M.get_lucky_heat()
+	return lucky_heat
+end
+
+function M.is_lucky_hot()
+	return lucky_heat >= 4
+end
+
+function M.get_lucky_chance()
+	if lucky_heat >= 8 then return 1.0 end
+	if lucky_heat >= 4 then return 0.25 end
+	return config.SHOP_LUCKY_CHANCE
+end
+
+function M.record_buy_lucky(was_lucky)
+	if was_lucky then
+		lucky_heat = 0
+	else
+		lucky_heat = lucky_heat + 1
+	end
+	notify()
+end
+
 function M.new_level()
 	level_buys = 0
 	level_earned = 0
 	notify()
 end
 
-function M.set_state(saved_coins, saved_best_tier, saved_level_buys)
+function M.set_state(saved_coins, saved_best_tier, saved_level_buys, saved_lucky_heat)
 	coins = tonumber(saved_coins) or config.START_COINS
 	displayed_coins = coins
 	best_tier = tonumber(saved_best_tier) or 1
 	level_buys = tonumber(saved_level_buys) or 0
+	lucky_heat = tonumber(saved_lucky_heat) or 0
 	notify()
 end
 

@@ -47,11 +47,11 @@ local function setup(self, data)
 	go.animate(".", "euler.z", go.PLAYBACK_LOOP_PINGPONG, self.base_rot * DEG + 6, go.EASING_INOUTSINE, 0.35, 0.6)
 end
 
-local function crack_open(self)
+local function crack_open(self, golden_proc)
 	if self.is_cracking then return end
 	self.is_cracking = true
 
-	-- Rapid vibration shake & white flash
+	-- Fast anticipation crack (0.30s) with optional golden flash mid-shake
 	go.cancel_animations(".", "position")
 	go.cancel_animations(".", "scale")
 	go.cancel_animations(".", "euler.z")
@@ -59,15 +59,21 @@ local function crack_open(self)
 	go.set_rotation(vmath.quat_rotation_z(self.base_rot or 0))
 	go.set("#sprite", "tint", vmath.vector4(1.0, 1.0, 1.0, 1.0))
 
-	-- Quick violent wobble
 	local p = go.get_position()
-	go.set_position(vmath.vector3(p.x - 4, p.y, p.z))
-	go.animate(".", "position.x", go.PLAYBACK_LOOP_PINGPONG, p.x + 4, go.EASING_INOUTSINE, 0.04)
+	go.set_position(vmath.vector3(p.x - 4.5, p.y, p.z))
+	go.animate(".", "position.x", go.PLAYBACK_LOOP_PINGPONG, p.x + 4.5, go.EASING_INOUTSINE, 0.036)
+	go.animate(".", "euler.z", go.PLAYBACK_LOOP_PINGPONG, (self.base_rot or 0) * DEG + 8, go.EASING_INOUTSINE, 0.05)
 
-	go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(1.25, 1.25, 1.0), go.EASING_OUTBACK, 0.16, 0, function()
+	if golden_proc then
+		go.set("#sprite", "tint", vmath.vector4(2.1, 1.8, 0.5, 1.0))
+		go.animate("#sprite", "tint", go.PLAYBACK_ONCE_FORWARD, vmath.vector4(1.2, 0.95, 0.35, 1.0), go.EASING_OUTQUAD, 0.18)
+	end
+
+	go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(1.28, 1.28, 1.0), go.EASING_OUTBACK, 0.18, 0, function()
 		go.cancel_animations(".", "position.x")
+		go.cancel_animations(".", "euler.z")
 		go.set_position(p)
-		-- Shatter / pop away
+		go.set_rotation(vmath.quat_rotation_z(self.base_rot or 0))
 		go.animate(".", "scale", go.PLAYBACK_ONCE_FORWARD, vmath.vector3(0.01, 0.01, 1.0), go.EASING_INBACK, 0.12, 0, function()
 			go.delete()
 		end)
@@ -78,7 +84,7 @@ function on_message(self, message_id, message, sender)
 	if message_id == hash("setup") then
 		setup(self, message)
 	elseif message_id == hash("crack") then
-		crack_open(self)
+		crack_open(self, message and message.golden_proc)
 	elseif message_id == hash("snap") then
 		local pos = message.pos or self.home_pos
 		self.home_pos = vmath.vector3(pos)

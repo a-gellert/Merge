@@ -22,7 +22,7 @@ const DEBUG_PORT = 9333;
 const BROWSER = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/EdgeCore/156.0.4314.58/msedge.exe',
+  (fs.existsSync('C:/Program Files (x86)/Microsoft/EdgeCore') ? fs.readdirSync('C:/Program Files (x86)/Microsoft/EdgeCore').map(d => path.join('C:/Program Files (x86)/Microsoft/EdgeCore', d, 'msedge.exe')).find(p => fs.existsSync(p)) : ''),
 ].find(p => fs.existsSync(p));
 
 fs.mkdirSync(OUT, { recursive: true });

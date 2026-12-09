@@ -238,6 +238,26 @@ function genTalent() {
   return out;
 }
 
+// 11. Lightning: electric snap crackle + thunder rumble
+function genLightning() {
+  const dur = 0.42;
+  const n = Math.floor(SAMPLE_RATE * dur);
+  const out = new Float32Array(n);
+  let lp = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SAMPLE_RATE;
+    const crackEnv = Math.exp(-t * 28);
+    const thunderEnv = Math.exp(-t * 6.5);
+    const zap = Math.sin(2 * Math.PI * (2200 * Math.exp(-t * 16) + 220) * t) * crackEnv * 0.55;
+    const noise = Math.random() * 2 - 1;
+    lp = lp * 0.92 + noise * 0.08;
+    const crackle = noise * crackEnv * 0.5;
+    const rumble = (lp * 2.2 + Math.sin(2 * Math.PI * (95 - t * 60) * t) * 0.45) * thunderEnv;
+    out[i] = Math.max(-1, Math.min(1, (zap + crackle + rumble) * 0.85));
+  }
+  return out;
+}
+
 // Generate all sounds
 saveSound('merge', genMerge());
 saveSound('slash', genSlash());
@@ -249,4 +269,5 @@ saveSound('victory', genVictory());
 saveSound('defeat', genDefeat());
 saveSound('new_tier', genNewTier());
 saveSound('talent', genTalent());
-console.log('All 10 sound effects synthesized successfully!');
+saveSound('lightning', genLightning());
+console.log('All 11 sound effects synthesized successfully!');

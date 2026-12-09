@@ -99,6 +99,20 @@ M.COLOR_ENEMY_MELEE = vmath.vector4(1.0, 0.30, 0.32, 1.0)   -- Candy red
 M.COLOR_ENEMY_ARCHER = vmath.vector4(1.0, 0.62, 0.18, 1.0)  -- Sunset orange
 M.COLOR_ENEMY_ARROW = vmath.vector4(1.0, 0.85, 0.65, 1.0)
 
+-- Distinct boss tints per boss variant (stay clearly in the enemy red/crimson/violet range)
+M.BOSS_TINTS = {
+	vmath.vector4(1.00, 0.26, 0.26, 1.0), -- 1: Horned Warlord (crimson)
+	vmath.vector4(0.98, 0.38, 0.16, 1.0), -- 2: Iron King (molten orange-red)
+	vmath.vector4(0.92, 0.22, 0.48, 1.0), -- 3: Cyclops Titan (ruby magenta)
+	vmath.vector4(0.74, 0.28, 0.88, 1.0), -- 4: Spiked Juggernaut (void violet)
+	vmath.vector4(0.96, 0.18, 0.22, 1.0), -- 5: Abyssal Demon (blood red)
+}
+
+function M.get_boss_tint(variant)
+	local idx = (((variant or 1) - 1) % #M.BOSS_TINTS) + 1
+	return M.BOSS_TINTS[idx]
+end
+
 -- Tier ring colors (cycles every 12 tiers, higher cycles get an aura)
 M.TIER_RING_COLORS = {
 	vmath.vector4(0.92, 0.94, 1.00, 0.95), -- T1 white

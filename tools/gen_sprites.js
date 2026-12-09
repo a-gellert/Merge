@@ -231,6 +231,129 @@ const PALE = [[1, 1, 1], [0.78, 0.80, 0.86]];
   s.fill(circle(40.1, 42.9, 1.25), [1, 1, 1, 1]);
   c.save('unit_archer');
 }
+
+// ============ ENEMY BOSS VARIANTS (same 64px SDF style, white base for runtime tint) ============
+function drawBossEyes(s, cx1, cy1, cx2, cy2, browTilt = 2.2) {
+  s.fill(circle(cx1, cy1, 4.0), INK);
+  s.fill(circle(cx2, cy2, 4.0), INK);
+  s.fill(circle(cx1 + 1.2, cy1 - 1.1, 1.35), [1, 1, 1, 1]);
+  s.fill(circle(cx2 + 1.2, cy2 - 1.1, 1.35), [1, 1, 1, 1]);
+  // Angry brow slant
+  s.fill(capsule(cx1 - 4.2, cy1 - 5.2 - browTilt, cx1 + 4.0, cy1 - 4.2 + browTilt * 0.4, 1.5), INK);
+  s.fill(capsule(cx2 + 4.2, cy2 - 5.2 - browTilt, cx2 - 4.0, cy2 - 4.2 + browTilt * 0.4, 1.5), INK);
+}
+function radialShade(x, y, cx = 24, cy = 27, minV = 0.66) {
+  const d = len(x - cx, y - cy) / 30;
+  const v = Math.max(minV, 1.04 - d * 0.42);
+  return [v, v, v, 1];
+}
+{
+  // Boss 1: Horned Warlord (thick curved bull horns + brow ridge)
+  const c = canvas(64, 64);
+  const s = { fill: c.fill.bind(c) };
+  const body = circle(32, 38, 19);
+  const hornL = union(capsule(18, 25, 9, 14, 4.5), capsule(9, 14, 15, 7, 3.0));
+  const hornR = union(capsule(46, 25, 55, 14, 4.5), capsule(55, 14, 49, 7, 3.0));
+  const helmRim = capsule(17, 26, 47, 26, 3.2);
+  const all = union(body, hornL, hornR, helmRim);
+  s.fill(grow(all, 3.4), INK);
+  s.fill(hornL, (x, y) => { const v = 0.88 - y * 0.008; return [v, v, v, 1]; });
+  s.fill(hornR, (x, y) => { const v = 0.88 - y * 0.008; return [v, v, v, 1]; });
+  s.fill(body, (x, y) => radialShade(x, y, 24, 29));
+  s.fill(helmRim, [0.76, 0.76, 0.78, 1]);
+  s.fill(ellipse(24, 28, 6.2, 3.8), [1, 1, 1, 0.58]);
+  drawBossEyes(s, 24.5, 38, 39.5, 38, 2.4);
+  c.save('unit_boss_1');
+}
+{
+  // Boss 2: Iron King (squared armored helm + 3-spike crown crest)
+  const c = canvas(64, 64);
+  const s = { fill: c.fill.bind(c) };
+  const body = rbox(32, 39, 18.5, 18, 10);
+  const crownBase = rbox(32, 22, 14, 4, 2);
+  const spL = poly([[18, 21], [15, 9], [25, 19]], 1.2);
+  const spM = poly([[27, 20], [32, 6], [37, 20]], 1.2);
+  const spR = poly([[39, 19], [49, 9], [46, 21]], 1.2);
+  const all = union(body, crownBase, spL, spM, spR);
+  s.fill(grow(all, 3.4), INK);
+  s.fill(union(crownBase, spL, spM, spR), [0.92, 0.92, 0.94, 1]);
+  s.fill(body, (x, y) => radialShade(x, y, 24, 30));
+  s.fill(ellipse(24, 29, 6.0, 3.5), [1, 1, 1, 0.55]);
+  // Visor slit + intense eyes
+  s.fill(rbox(32, 38, 13, 4.8, 2.2), INK);
+  s.fill(circle(25, 38, 2.5), [1, 1, 1, 0.95]);
+  s.fill(circle(39, 38, 2.5), [1, 1, 1, 0.95]);
+  c.save('unit_boss_2');
+}
+{
+  // Boss 3: Cyclops Titan (heavy brute + mohawk + giant eye + tusks)
+  const c = canvas(64, 64);
+  const s = { fill: c.fill.bind(c) };
+  const body = ellipse(32, 37, 20, 19);
+  const mohawk = union(poly([[26, 20], [32, 6], [38, 20]], 1.6), circle(32, 16, 4.5));
+  const tuskL = poly([[20, 50], [23, 40], [26, 51]], 0.9);
+  const tuskR = poly([[38, 51], [41, 40], [44, 50]], 0.9);
+  const all = union(body, mohawk, tuskL, tuskR);
+  s.fill(grow(all, 3.4), INK);
+  s.fill(mohawk, [0.80, 0.80, 0.82, 1]);
+  s.fill(body, (x, y) => radialShade(x, y, 24, 27));
+  s.fill(ellipse(23, 25, 6, 3.5), [1, 1, 1, 0.52]);
+  // Giant central eye
+  s.fill(circle(32, 34, 7.8), INK);
+  s.fill(circle(32, 34, 4.8), [1, 1, 1, 0.95]);
+  s.fill(circle(32, 34, 2.4), INK);
+  s.fill(circle(33.4, 32.5, 1.3), [1, 1, 1, 1]);
+  // Mouth + white tusks
+  s.fill(capsule(22, 48, 42, 48, 2.2), INK);
+  s.fill(tuskL, [0.98, 0.98, 0.98, 1]);
+  s.fill(tuskR, [0.98, 0.98, 0.98, 1]);
+  c.save('unit_boss_3');
+}
+{
+  // Boss 4: Spiked Juggernaut (5 radial armor spikes + heavy jawplate)
+  const c = canvas(64, 64);
+  const s = { fill: c.fill.bind(c) };
+  const body = circle(32, 37, 18.5);
+  const spikes = [];
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI * 0.88 + i * (Math.PI * 0.76 / 4);
+    const bx = 32 + Math.cos(a) * 15, by = 37 + Math.sin(a) * 15;
+    const tx = 32 + Math.cos(a) * 28, ty = 37 + Math.sin(a) * 28;
+    const px = -Math.sin(a) * 4.2, py = Math.cos(a) * 4.2;
+    spikes.push(poly([[bx + px, by + py], [tx, ty], [bx - px, by - py]], 1.0));
+  }
+  const all = union(body, ...spikes);
+  s.fill(grow(all, 3.4), INK);
+  for (const sp of spikes) s.fill(sp, [0.85, 0.85, 0.88, 1]);
+  s.fill(body, (x, y) => radialShade(x, y, 25, 29));
+  s.fill(ellipse(24, 27, 5.8, 3.6), [1, 1, 1, 0.56]);
+  drawBossEyes(s, 25, 36, 39, 36, 2.6);
+  // Jaw grate lines
+  s.fill(rbox(32, 47, 10, 4.2, 2), [0.72, 0.72, 0.76, 1]);
+  s.fill(union(capsule(27, 45, 27, 49, 1.0), capsule(32, 45, 32, 49, 1.0), capsule(37, 45, 37, 49, 1.0)), INK);
+  c.save('unit_boss_4');
+}
+{
+  // Boss 5: Abyssal Demon (swept-back devil ears/horns + cheek horns + fangs)
+  const c = canvas(64, 64);
+  const s = { fill: c.fill.bind(c) };
+  const body = circle(32, 37, 18);
+  const earL = poly([[18, 27], [6, 12], [23, 21]], 1.8);
+  const earR = poly([[46, 27], [58, 12], [41, 21]], 1.8);
+  const cheekL = poly([[15, 39], [7, 36], [16, 44]], 1.0);
+  const cheekR = poly([[49, 39], [57, 36], [48, 44]], 1.0);
+  const all = union(body, earL, earR, cheekL, cheekR);
+  s.fill(grow(all, 3.4), INK);
+  s.fill(union(earL, earR, cheekL, cheekR), [0.82, 0.82, 0.85, 1]);
+  s.fill(body, (x, y) => radialShade(x, y, 24, 28));
+  s.fill(ellipse(24, 27, 5.5, 3.4), [1, 1, 1, 0.56]);
+  drawBossEyes(s, 24.5, 35, 39.5, 35, 3.0);
+  // Jagged grin
+  s.fill(capsule(24, 46, 40, 46, 1.9), INK);
+  s.fill(poly([[25, 45], [27, 49], [29, 45]], 0.3), [1, 1, 1, 0.95]);
+  s.fill(poly([[35, 45], [37, 49], [39, 45]], 0.3), [1, 1, 1, 0.95]);
+  c.save('unit_boss_5');
+}
 {
   // Bow for archers: centered at (32, 32), arc curves forward
   const c = canvas(64, 64);
@@ -320,6 +443,23 @@ const PALE = [[1, 1, 1], [0.78, 0.80, 0.86]];
     return Math.min(1, edge) * Math.pow(fade, 0.6);
   }, [1, 1, 1]);
   c.save('fx_slash');
+}
+{
+  // Jagged vertical lightning bolt for tap strike FX (white, tinted at runtime)
+  const c = canvas(64, 128);
+  const bolt = union(
+    capsule(36, 6, 22, 46, 3.8),
+    capsule(22, 46, 42, 54, 3.6),
+    capsule(42, 54, 20, 92, 3.4),
+    capsule(20, 92, 34, 120, 2.8)
+  );
+  c.soft((x, y) => {
+    const d = bolt(x, y);
+    if (d <= 0) return 1;
+    return Math.max(0, 1 - d / 10) * 0.55;
+  }, [0.7, 0.92, 1.0]);
+  c.fill(bolt, [1, 1, 1, 1]);
+  c.save('fx_bolt');
 }
 {
   // Arrow (points up)

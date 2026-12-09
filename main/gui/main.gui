@@ -7,6 +7,10 @@ textures {
   name: "game"
   texture: "/main/assets/game.atlas"
 }
+textures {
+  name: "cards"
+  texture: "/main/assets/cards.atlas"
+}
 nodes {
   position {
     x: 150
@@ -29,11 +33,11 @@ nodes {
 }
 nodes {
   position {
-    x: -98
+    x: -110
     y: 0
   }
   size {
-    x: 92
+    x: 78
     y: 30
   }
   color {
@@ -56,12 +60,12 @@ nodes {
 }
 nodes {
   position {
-    x: -32
+    x: -25
     y: 0
   }
   size {
-    x: 24
-    y: 24
+    x: 21
+    y: 21
   }
   color {
     x: 1
@@ -109,11 +113,11 @@ nodes {
 }
 nodes {
   position {
-    x: 30
+    x: 1
     y: 0
   }
   size {
-    x: 148
+    x: 132
     y: 30
   }
   color {
@@ -136,16 +140,16 @@ nodes {
 }
 nodes {
   position {
-    x: -58
+    x: -50
     y: 0
   }
   scale {
-    x: 0.4
-    y: 0.4
+    x: 0.36
+    y: 0.36
     z: 1
   }
   size {
-    x: 55
+    x: 48
     y: 50
   }
   color {
@@ -169,7 +173,7 @@ nodes {
 }
 nodes {
   position {
-    x: -38
+    x: -33
     y: 0
   }
   size {
@@ -189,7 +193,7 @@ nodes {
 }
 nodes {
   position {
-    x: -26.5
+    x: -23.2
     y: 0
   }
   size {
@@ -209,7 +213,7 @@ nodes {
 }
 nodes {
   position {
-    x: -15
+    x: -13.4
     y: 0
   }
   size {
@@ -229,7 +233,7 @@ nodes {
 }
 nodes {
   position {
-    x: -3.5
+    x: -3.6
     y: 0
   }
   size {
@@ -249,7 +253,7 @@ nodes {
 }
 nodes {
   position {
-    x: 8
+    x: 6.2
     y: 0
   }
   size {
@@ -269,7 +273,7 @@ nodes {
 }
 nodes {
   position {
-    x: 19.5
+    x: 16
     y: 0
   }
   size {
@@ -289,7 +293,7 @@ nodes {
 }
 nodes {
   position {
-    x: 31
+    x: 25.8
     y: 0
   }
   size {
@@ -309,7 +313,7 @@ nodes {
 }
 nodes {
   position {
-    x: 42.5
+    x: 35.6
     y: 0
   }
   size {
@@ -329,7 +333,7 @@ nodes {
 }
 nodes {
   position {
-    x: 54
+    x: 45.4
     y: 0
   }
   size {
@@ -349,7 +353,7 @@ nodes {
 }
 nodes {
   position {
-    x: 67.5
+    x: 57.2
     y: 0
   }
   size {
@@ -369,12 +373,93 @@ nodes {
 }
 nodes {
   position {
-    x: 126
+    x: 92
     y: 0
   }
   size {
-    x: 32
-    y: 32
+    x: 38
+    y: 26
+  }
+  color {
+    x: 0.114
+    y: 0.133
+    z: 0.22
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "streak_pill"
+  parent: "top"
+  inherit_alpha: true
+  slice9 {
+    x: 10
+    y: 10
+    z: 10
+    w: 10
+  }
+  alpha: 0.85
+  enabled: false
+}
+nodes {
+  position {
+    x: -10
+    y: 0
+  }
+  size {
+    x: 14
+    y: 14
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/icon_fire"
+  id: "streak_icon"
+  parent: "streak_pill"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 6
+    y: 0
+  }
+  scale {
+    x: 0.27
+    y: 0.27
+    z: 1
+  }
+  size {
+    x: 30
+    y: 50
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_TEXT
+  text: "2"
+  font: "druid_text_bold"
+  id: "streak_txt"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "streak_pill"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 132
+    y: 0
+  }
+  size {
+    x: 30
+    y: 30
   }
   color {
     x: 0.608
@@ -433,267 +518,6 @@ nodes {
   parent: "btn_talents"
   inherit_alpha: true
   enabled: false
-}
-nodes {
-  position {
-    x: 150
-    y: 542
-  }
-  size {
-    x: 0
-    y: 0
-  }
-  color {
-    x: 1
-    y: 1
-    z: 1
-  }
-  type: TYPE_BOX
-  id: "goals"
-  yanchor: YANCHOR_TOP
-  inherit_alpha: true
-  enabled: false
-  size_mode: SIZE_MODE_MANUAL
-}
-nodes {
-  position {
-    x: -100
-    y: 0
-  }
-  size {
-    x: 94
-    y: 22
-  }
-  color {
-    x: 0.09
-    y: 0.102
-    z: 0.161
-  }
-  type: TYPE_BOX
-  texture: "game/panel"
-  id: "goal_tier"
-  parent: "goals"
-  inherit_alpha: true
-  slice9 {
-    x: 10
-    y: 10
-    z: 10
-    w: 10
-  }
-  alpha: 0.72
-}
-nodes {
-  position {
-    x: -34
-    y: 0
-  }
-  size {
-    x: 18
-    y: 18
-  }
-  color {
-    x: 1
-    y: 1
-    z: 1
-  }
-  type: TYPE_BOX
-  texture: "game/icon_sword"
-  id: "goal_tier_icon"
-  parent: "goal_tier"
-  inherit_alpha: true
-}
-nodes {
-  position {
-    x: 6
-    y: 0
-  }
-  scale {
-    x: 0.3
-    y: 0.3
-    z: 1
-  }
-  size {
-    x: 80
-    y: 50
-  }
-  color {
-    x: 1
-    y: 1
-    z: 1
-  }
-  type: TYPE_TEXT
-  text: "0"
-  font: "druid_text_bold"
-  id: "goal_tier_txt"
-  outline {
-    x: 0.09
-    y: 0.102
-    z: 0.161
-  }
-  parent: "goal_tier"
-  inherit_alpha: true
-  outline_alpha: 1.0
-  shadow_alpha: 0.0
-}
-nodes {
-  position {
-    x: 0
-    y: 0
-  }
-  size {
-    x: 94
-    y: 22
-  }
-  color {
-    x: 0.09
-    y: 0.102
-    z: 0.161
-  }
-  type: TYPE_BOX
-  texture: "game/panel"
-  id: "goal_crate"
-  parent: "goals"
-  inherit_alpha: true
-  slice9 {
-    x: 10
-    y: 10
-    z: 10
-    w: 10
-  }
-  alpha: 0.72
-}
-nodes {
-  position {
-    x: -34
-    y: 0
-  }
-  size {
-    x: 18
-    y: 18
-  }
-  color {
-    x: 1
-    y: 1
-    z: 1
-  }
-  type: TYPE_BOX
-  texture: "game/drop_crate"
-  id: "goal_crate_icon"
-  parent: "goal_crate"
-  inherit_alpha: true
-}
-nodes {
-  position {
-    x: 6
-    y: 0
-  }
-  scale {
-    x: 0.3
-    y: 0.3
-    z: 1
-  }
-  size {
-    x: 80
-    y: 50
-  }
-  color {
-    x: 1
-    y: 1
-    z: 1
-  }
-  type: TYPE_TEXT
-  text: "0"
-  font: "druid_text_bold"
-  id: "goal_crate_txt"
-  outline {
-    x: 0.09
-    y: 0.102
-    z: 0.161
-  }
-  parent: "goal_crate"
-  inherit_alpha: true
-  outline_alpha: 1.0
-  shadow_alpha: 0.0
-}
-nodes {
-  position {
-    x: 100
-    y: 0
-  }
-  size {
-    x: 94
-    y: 22
-  }
-  color {
-    x: 0.09
-    y: 0.102
-    z: 0.161
-  }
-  type: TYPE_BOX
-  texture: "game/panel"
-  id: "goal_boss"
-  parent: "goals"
-  inherit_alpha: true
-  slice9 {
-    x: 10
-    y: 10
-    z: 10
-    w: 10
-  }
-  alpha: 0.72
-}
-nodes {
-  position {
-    x: -34
-    y: 0
-  }
-  size {
-    x: 18
-    y: 18
-  }
-  color {
-    x: 1
-    y: 1
-    z: 1
-  }
-  type: TYPE_BOX
-  texture: "game/icon_skull"
-  id: "goal_boss_icon"
-  parent: "goal_boss"
-  inherit_alpha: true
-}
-nodes {
-  position {
-    x: 6
-    y: 0
-  }
-  scale {
-    x: 0.3
-    y: 0.3
-    z: 1
-  }
-  size {
-    x: 80
-    y: 50
-  }
-  color {
-    x: 1
-    y: 1
-    z: 1
-  }
-  type: TYPE_TEXT
-  text: "0"
-  font: "druid_text_bold"
-  id: "goal_boss_txt"
-  outline {
-    x: 0.09
-    y: 0.102
-    z: 0.161
-  }
-  parent: "goal_boss"
-  inherit_alpha: true
-  outline_alpha: 1.0
-  shadow_alpha: 0.0
 }
 nodes {
   position {
@@ -1001,11 +825,11 @@ nodes {
 nodes {
   position {
     x: 0
-    y: 4
+    y: 6
   }
   size {
-    x: 36
-    y: 36
+    x: 34
+    y: 34
   }
   color {
     x: 1
@@ -1021,11 +845,53 @@ nodes {
 nodes {
   position {
     x: 0
-    y: -24
+    y: -14
+  }
+  size {
+    x: 58
+    y: 7
+  }
+  color {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  type: TYPE_BOX
+  texture: "game/square"
+  id: "drum_bar_bg"
+  parent: "drum"
+  inherit_alpha: true
+  alpha: 0.85
+}
+nodes {
+  position {
+    x: -27
+    y: -14
+  }
+  size {
+    x: 54
+    y: 4
+  }
+  color {
+    x: 0.298
+    y: 0.91
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/square"
+  id: "drum_bar_fill"
+  pivot: PIVOT_W
+  parent: "drum"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -30
   }
   scale {
-    x: 0.4
-    y: 0.4
+    x: 0.36
+    y: 0.36
     z: 1
   }
   size {
@@ -1433,6 +1299,27 @@ nodes {
 }
 nodes {
   position {
+    x: -24
+    y: 21
+  }
+  size {
+    x: 18
+    y: 18
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/icon_star"
+  id: "btn_melee_lucky"
+  parent: "btn_melee"
+  inherit_alpha: true
+  enabled: false
+}
+nodes {
+  position {
     x: -28
     y: 0
   }
@@ -1637,6 +1524,27 @@ nodes {
   inherit_alpha: true
   outline_alpha: 1.0
   shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: -24
+    y: 21
+  }
+  size {
+    x: 18
+    y: 18
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/icon_star"
+  id: "btn_archer_lucky"
+  parent: "btn_archer"
+  inherit_alpha: true
+  enabled: false
 }
 nodes {
   position {
@@ -2381,7 +2289,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/icon_star"
+  texture: "game/coin"
   id: "talents_coin_icon"
   parent: "talents_coins_box"
   inherit_alpha: true
@@ -2668,7 +2576,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/icon_star"
+  texture: "game/coin"
   id: "t_buy_coin_melee"
   parent: "btn_t_buy_melee"
   inherit_alpha: true
@@ -2930,7 +2838,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/icon_star"
+  texture: "game/coin"
   id: "t_buy_coin_archer"
   parent: "btn_t_buy_archer"
   inherit_alpha: true
@@ -3192,7 +3100,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/icon_star"
+  texture: "game/coin"
   id: "t_buy_coin_gold"
   parent: "btn_t_buy_gold"
   inherit_alpha: true
@@ -3454,7 +3362,7 @@ nodes {
     z: 1
   }
   type: TYPE_BOX
-  texture: "game/icon_star"
+  texture: "game/coin"
   id: "t_buy_coin_start"
   parent: "btn_t_buy_start"
   inherit_alpha: true
@@ -3525,6 +3433,792 @@ nodes {
   outline_alpha: 1.0
   shadow_alpha: 0.0
   enabled: false
+}
+nodes {
+  position {
+    x: 150
+    y: 300
+  }
+  size {
+    x: 0
+    y: 0
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  id: "chest_modal"
+  inherit_alpha: true
+  enabled: false
+  size_mode: SIZE_MODE_MANUAL
+}
+nodes {
+  position {
+    x: 0
+    y: 0
+  }
+  size {
+    x: 1200
+    y: 720
+  }
+  color {
+    x: 0.031
+    y: 0.039
+    z: 0.078
+  }
+  type: TYPE_BOX
+  texture: "game/square"
+  id: "chest_dim"
+  parent: "chest_modal"
+  inherit_alpha: true
+  alpha: 0.85
+}
+nodes {
+  position {
+    x: 0
+    y: 8
+  }
+  size {
+    x: 286
+    y: 232
+  }
+  color {
+    x: 0.082
+    y: 0.098
+    z: 0.169
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "chest_win"
+  parent: "chest_modal"
+  inherit_alpha: true
+  slice9 {
+    x: 16
+    y: 16
+    z: 16
+    w: 16
+  }
+  alpha: 0.98
+}
+nodes {
+  position {
+    x: 0
+    y: 112
+  }
+  size {
+    x: 274
+    y: 3
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/square"
+  id: "chest_border"
+  parent: "chest_win"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: -98
+    y: 86
+  }
+  size {
+    x: 26
+    y: 26
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "game/icon_chest"
+  id: "chest_icon"
+  parent: "chest_win"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 12
+    y: 86
+  }
+  scale {
+    x: 0.4
+    y: 0.4
+    z: 1
+  }
+  size {
+    x: 220
+    y: 50
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_TEXT
+  text: "CHOOSE A CARD"
+  font: "druid_text_bold"
+  id: "txt_chest_title"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "chest_win"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: -88
+    y: -16
+  }
+  size {
+    x: 82
+    y: 148
+  }
+  color {
+    x: 0.118
+    y: 0.141
+    z: 0.235
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "btn_choice_1"
+  parent: "chest_win"
+  inherit_alpha: true
+  slice9 {
+    x: 12
+    y: 12
+    z: 12
+    w: 12
+  }
+  alpha: 0.96
+}
+nodes {
+  position {
+    x: 0
+    y: 22
+  }
+  size {
+    x: 86
+    y: 86
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/squad_glow"
+  id: "choice_glow_1"
+  parent: "btn_choice_1"
+  inherit_alpha: true
+  alpha: 0.45
+}
+nodes {
+  position {
+    x: 0
+    y: 22
+  }
+  size {
+    x: 70
+    y: 70
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "cards/card_upgrade"
+  id: "choice_icon_1"
+  parent: "btn_choice_1"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -34
+  }
+  scale {
+    x: 0.3
+    y: 0.3
+    z: 1
+  }
+  size {
+    x: 78
+    y: 50
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_TEXT
+  text: "Upgrade"
+  font: "druid_text_bold"
+  id: "txt_choice_name_1"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "btn_choice_1"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: -56
+  }
+  scale {
+    x: 0.25
+    y: 0.25
+    z: 1
+  }
+  size {
+    x: 78
+    y: 50
+  }
+  color {
+    x: 0.643
+    y: 0.714
+    z: 0.855
+  }
+  type: TYPE_TEXT
+  text: "+1 Tier"
+  font: "druid_text_bold"
+  id: "txt_choice_desc_1"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "btn_choice_1"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: 0
+  }
+  size {
+    x: 80
+    y: 146
+  }
+  color {
+    x: 0.153
+    y: 0.188
+    z: 0.337
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "choice_cover_1"
+  parent: "btn_choice_1"
+  inherit_alpha: true
+  slice9 {
+    x: 12
+    y: 12
+    z: 12
+    w: 12
+  }
+  alpha: 0.98
+  enabled: false
+}
+nodes {
+  position {
+    x: 0
+    y: 6
+  }
+  size {
+    x: 42
+    y: 42
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/icon_star"
+  id: "choice_cover_icon_1"
+  parent: "choice_cover_1"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -40
+  }
+  scale {
+    x: 0.56
+    y: 0.56
+    z: 1
+  }
+  size {
+    x: 200
+    y: 50
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_TEXT
+  text: "?"
+  font: "druid_text_bold"
+  id: "choice_cover_q_1"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "choice_cover_1"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: -16
+  }
+  size {
+    x: 82
+    y: 148
+  }
+  color {
+    x: 0.118
+    y: 0.141
+    z: 0.235
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "btn_choice_2"
+  parent: "chest_win"
+  inherit_alpha: true
+  slice9 {
+    x: 12
+    y: 12
+    z: 12
+    w: 12
+  }
+  alpha: 0.96
+}
+nodes {
+  position {
+    x: 0
+    y: 22
+  }
+  size {
+    x: 86
+    y: 86
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/squad_glow"
+  id: "choice_glow_2"
+  parent: "btn_choice_2"
+  inherit_alpha: true
+  alpha: 0.45
+}
+nodes {
+  position {
+    x: 0
+    y: 22
+  }
+  size {
+    x: 70
+    y: 70
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "cards/card_upgrade"
+  id: "choice_icon_2"
+  parent: "btn_choice_2"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -34
+  }
+  scale {
+    x: 0.3
+    y: 0.3
+    z: 1
+  }
+  size {
+    x: 78
+    y: 50
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_TEXT
+  text: "Upgrade"
+  font: "druid_text_bold"
+  id: "txt_choice_name_2"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "btn_choice_2"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: -56
+  }
+  scale {
+    x: 0.25
+    y: 0.25
+    z: 1
+  }
+  size {
+    x: 78
+    y: 50
+  }
+  color {
+    x: 0.643
+    y: 0.714
+    z: 0.855
+  }
+  type: TYPE_TEXT
+  text: "+1 Tier"
+  font: "druid_text_bold"
+  id: "txt_choice_desc_2"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "btn_choice_2"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: 0
+  }
+  size {
+    x: 80
+    y: 146
+  }
+  color {
+    x: 0.153
+    y: 0.188
+    z: 0.337
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "choice_cover_2"
+  parent: "btn_choice_2"
+  inherit_alpha: true
+  slice9 {
+    x: 12
+    y: 12
+    z: 12
+    w: 12
+  }
+  alpha: 0.98
+  enabled: false
+}
+nodes {
+  position {
+    x: 0
+    y: 6
+  }
+  size {
+    x: 42
+    y: 42
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/icon_star"
+  id: "choice_cover_icon_2"
+  parent: "choice_cover_2"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -40
+  }
+  scale {
+    x: 0.56
+    y: 0.56
+    z: 1
+  }
+  size {
+    x: 200
+    y: 50
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_TEXT
+  text: "?"
+  font: "druid_text_bold"
+  id: "choice_cover_q_2"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "choice_cover_2"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 88
+    y: -16
+  }
+  size {
+    x: 82
+    y: 148
+  }
+  color {
+    x: 0.118
+    y: 0.141
+    z: 0.235
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "btn_choice_3"
+  parent: "chest_win"
+  inherit_alpha: true
+  slice9 {
+    x: 12
+    y: 12
+    z: 12
+    w: 12
+  }
+  alpha: 0.96
+}
+nodes {
+  position {
+    x: 0
+    y: 22
+  }
+  size {
+    x: 86
+    y: 86
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/squad_glow"
+  id: "choice_glow_3"
+  parent: "btn_choice_3"
+  inherit_alpha: true
+  alpha: 0.45
+}
+nodes {
+  position {
+    x: 0
+    y: 22
+  }
+  size {
+    x: 70
+    y: 70
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_BOX
+  texture: "cards/card_upgrade"
+  id: "choice_icon_3"
+  parent: "btn_choice_3"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -34
+  }
+  scale {
+    x: 0.3
+    y: 0.3
+    z: 1
+  }
+  size {
+    x: 78
+    y: 50
+  }
+  color {
+    x: 1
+    y: 1
+    z: 1
+  }
+  type: TYPE_TEXT
+  text: "Upgrade"
+  font: "druid_text_bold"
+  id: "txt_choice_name_3"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "btn_choice_3"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: -56
+  }
+  scale {
+    x: 0.25
+    y: 0.25
+    z: 1
+  }
+  size {
+    x: 78
+    y: 50
+  }
+  color {
+    x: 0.643
+    y: 0.714
+    z: 0.855
+  }
+  type: TYPE_TEXT
+  text: "+1 Tier"
+  font: "druid_text_bold"
+  id: "txt_choice_desc_3"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "btn_choice_3"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
+}
+nodes {
+  position {
+    x: 0
+    y: 0
+  }
+  size {
+    x: 80
+    y: 146
+  }
+  color {
+    x: 0.153
+    y: 0.188
+    z: 0.337
+  }
+  type: TYPE_BOX
+  texture: "game/panel"
+  id: "choice_cover_3"
+  parent: "btn_choice_3"
+  inherit_alpha: true
+  slice9 {
+    x: 12
+    y: 12
+    z: 12
+    w: 12
+  }
+  alpha: 0.98
+  enabled: false
+}
+nodes {
+  position {
+    x: 0
+    y: 6
+  }
+  size {
+    x: 42
+    y: 42
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_BOX
+  texture: "game/icon_star"
+  id: "choice_cover_icon_3"
+  parent: "choice_cover_3"
+  inherit_alpha: true
+}
+nodes {
+  position {
+    x: 0
+    y: -40
+  }
+  scale {
+    x: 0.56
+    y: 0.56
+    z: 1
+  }
+  size {
+    x: 200
+    y: 50
+  }
+  color {
+    x: 1
+    y: 0.812
+    z: 0.227
+  }
+  type: TYPE_TEXT
+  text: "?"
+  font: "druid_text_bold"
+  id: "choice_cover_q_3"
+  outline {
+    x: 0.09
+    y: 0.102
+    z: 0.161
+  }
+  parent: "choice_cover_3"
+  inherit_alpha: true
+  outline_alpha: 1.0
+  shadow_alpha: 0.0
 }
 nodes {
   position {

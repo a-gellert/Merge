@@ -25,11 +25,10 @@ M.CURVE_C = 0.115
 -- Bosses themselves work (98-100% of players eventually beat them), so the
 -- fix is a valley before every peak: steps 4 and 9 are now easier than step 3/8.
 -- The teeth get sharper with every chapter (amplitude 50% in ch.1 -> 100% from ch.3).
-M.SAWTOOTH = { 0.78, 0.86, 0.93, 0.80, 1.14, 0.88, 1.00, 1.07, 0.84, 1.32 }
+M.SAWTOOTH = { 0.78, 0.86, 0.93, 1.00, 1.14, 0.90, 1.00, 1.07, 1.14, 1.32 }
 
--- A pre-boss level is a deliberate breather: lower enemy power and extra coins
--- so the player can rebuild the army before the peak.
-M.PRE_BOSS_INCOME_MULT = 1.3
+-- Keep constant = 1.0 (8 Nov curve: tension builds into every boss without artificial valleys)
+M.PRE_BOSS_INCOME_MULT = 1.0
 
 -- Enemy power in "army units" (how many top-tier squads the player should field).
 -- Early armies are small, so the factor ramps in over the first 50 levels.
@@ -37,6 +36,12 @@ M.ARMY_FACTOR = 3.6
 M.ARMY_RAMP_LEVELS = 50
 M.ARMY_RAMP_START = 0.42
 M.ARMY_RAMP_POW = 1.6
+
+-- Late-game ramp disabled to preserve exact 8 Nov curve
+M.LATE_RAMP_START = 100
+M.LATE_RAMP_LEVELS = 200
+M.LATE_RAMP_MAX = 0.0
+M.LATE_RAMP_POW = 1.15
 
 -- Coins a level pays out, in "shop purchases" at the expected shop tier
 M.INCOME_EARLY = 5.0
@@ -92,9 +97,6 @@ function M.get_income(level)
 	local k = math.min(1, (level - 1) / 25)
 	local units = M.INCOME_EARLY + (M.INCOME_LATE - M.INCOME_EARLY) * k
 	local mult = M.get_difficulty(level) -- bosses pay more
-	if M.is_pre_boss(level) then
-		mult = mult * M.PRE_BOSS_INCOME_MULT
-	end
 	return math.floor(M.expected_unit_price(level) * units * mult + 0.5)
 end
 
@@ -197,6 +199,7 @@ local function build_enemies(level)
 	if boss then
 		slots[1].weight = M.is_boss(level) and 4.0 or 2.6
 		slots[1].is_boss = true
+		slots[1].boss_variant = (math.floor((level - 1) / 5) % 5) + 1
 	end
 
 	local total_w = 0
@@ -214,7 +217,7 @@ local function build_enemies(level)
 		carry = want - got
 		table.insert(enemies, {
 			row = s.cell[1], col = s.cell[2],
-			unit_type = s.unit_type, tier = tier, is_boss = s.is_boss,
+			unit_type = s.unit_type, tier = tier, is_boss = s.is_boss, boss_variant = s.boss_variant,
 		})
 	end
 	return enemies

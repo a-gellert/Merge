@@ -44,7 +44,7 @@ function node(o) {
   out.push(s);
 }
 const box = (id, parent, x, y, w, h, tex, color, extra = {}) =>
-  node({ id, parent, x, y, w, h, type: 'TYPE_BOX', tex: tex && 'game/' + tex, color, ...extra });
+  node({ id, parent, x, y, w, h, type: 'TYPE_BOX', tex: tex && (tex.includes('/') ? tex : 'game/' + tex), color, ...extra });
 const text = (id, parent, x, y, str, scale, color, extra = {}) =>
   node({ id, parent, x, y, w: extra.w || 200, h: 50, type: 'TYPE_TEXT', text: str, scale, color, outline: C('#171a29'), ...extra });
 const pane = (id, parent, x, y, extra = {}) => box(id, parent, x, y, 0, 0, null, [1, 1, 1, 1], { size_mode: 'SIZE_MODE_MANUAL', ...extra });
@@ -61,34 +61,29 @@ const PANEL = C('#1d2238', 0.82);
 
 // ---------------- TOP BAR ----------------
 pane('top', null, 150, 578, { yanchor: 'top' });
-box('coin_pill', 'top', -98, 0, 92, 30, 'panel', PANEL, { slice: 14 });
-box('icon_coin', 'coin_pill', -32, 0, 24, 24, 'coin');
+box('coin_pill', 'top', -110, 0, 78, 30, 'panel', PANEL, { slice: 14 });
+box('icon_coin', 'coin_pill', -25, 0, 21, 21, 'coin');
 text('txt_coins', 'coin_pill', 8, 0, '0', 0.40, WHITE, { w: 140 });
 
-box('level_pill', 'top', 30, 0, 148, 30, 'panel', PANEL, { slice: 14 });
-text('txt_level', 'level_pill', -58, 0, '1', 0.40, WHITE, { w: 55 });
+box('level_pill', 'top', 1, 0, 132, 30, 'panel', PANEL, { slice: 14 });
+text('txt_level', 'level_pill', -50, 0, '1', 0.36, WHITE, { w: 48 });
 for (let i = 1; i <= 10; i++) {
-  const x = -38 + (i - 1) * 11.5;
+  const x = -33 + (i - 1) * 9.8;
   if (i === 10) box('dot_' + i, 'level_pill', x + 2, 0, 18, 18, 'icon_skull', C('#5d6384'));
   else if (i === 5) box('dot_' + i, 'level_pill', x, 0, 12, 12, 'icon_skull', C('#5d6384'));
   else box('dot_' + i, 'level_pill', x, 0, 8, 8, 'dot', C('#5d6384'));
 }
 
 // Talents Button on Top Bar
-box('btn_talents', 'top', 126, 0, 32, 32, 'btn', BTN_PURPLE, { slice: 10 });
+// Win Streak Pill + Talents Button on Top Bar (no overlap with enemy grid)
+box('streak_pill', 'top', 92, 0, 38, 26, 'panel', C('#1d2238', 0.85), { slice: 10, disabled: true });
+box('streak_icon', 'streak_pill', -10, 0, 14, 14, 'icon_fire');
+text('streak_txt', 'streak_pill', 6, 0, '2', 0.27, GOLD, { w: 30 });
+// (streak_icon/txt moved above)
+// (moved above)
+box('btn_talents', 'top', 132, 0, 30, 30, 'btn', BTN_PURPLE, { slice: 10 });
 box('btn_talents_icon', 'btn_talents', 0, 0, 24, 24, 'icon_talent');
 box('btn_talents_dot', 'btn_talents', 11, 11, 11, 11, 'dot', C('#ff4d6d'), { disabled: true });
-
-// ---------------- GOALS BAR (next tier / crate / boss) ----------------
-pane('goals', null, 150, 542, { yanchor: 'top', disabled: true });
-function goal_pill(id, x, icon, iconSize) {
-  box(id, 'goals', x, 0, 94, 22, 'panel', C('#171a29', 0.72), { slice: 10 });
-  box(id + '_icon', id, -34, 0, iconSize, iconSize, icon);
-  text(id + '_txt', id, 6, 0, '0', 0.30, WHITE, { w: 80 });
-}
-goal_pill('goal_tier', -100, 'icon_sword', 18);
-goal_pill('goal_crate', 0, 'drop_crate', 18);
-goal_pill('goal_boss', 100, 'icon_skull', 18);
 
 // ---------------- POWER PILL (between fields) ----------------
 pane('power', null, 150, 322);
@@ -106,8 +101,10 @@ box('bar_enemy', 'battle_bar', 100, 0, 100, 8, 'square', C('#ff5a4f'), { pivot: 
 box('bar_player', 'battle_bar', -100, 0, 100, 8, 'square', C('#3fa2ff'), { pivot: 'PIVOT_W' });
 pane('drum', null, 150, 46, { yanchor: 'bottom', disabled: true });
 box('drum_glow', 'drum', 0, 0, 90, 90, 'squad_glow', C('#ffb52e', 0.0));
-box('drum_icon', 'drum', 0, 4, 36, 36, 'icon_bolt', WHITE);
-text('txt_tap', 'drum', 0, -24, 'TAP!', 0.4, GOLD);
+box('drum_icon', 'drum', 0, 6, 34, 34, 'icon_bolt', WHITE);
+box('drum_bar_bg', 'drum', 0, -14, 58, 7, 'square', C('#171a29', 0.85));
+box('drum_bar_fill', 'drum', -27, -14, 54, 4, 'square', C('#4ce8ff'), { pivot: 'PIVOT_W' });
+text('txt_tap', 'drum', 0, -30, 'TAP!', 0.36, GOLD);
 
 // Optional rewarded second wind: a retry icon + 30% is language-neutral.
 pane('revive', null, 150, 136, { yanchor: 'bottom', disabled: true });
@@ -129,6 +126,7 @@ function buy_button(id, x, color, icon) {
   text(id + '_free', id, 8, -17, 'FREE', 0.3, WHITE, { w: 120, disabled: true });
   box(id + '_badge', id, 26, 22, 20, 20, 'tier_badge', WHITE);
   text(id + '_tier', id + '_badge', 0, 0, '1', 0.28, INK, { outline: [1, 1, 1] });
+  box(id + '_lucky', id, -24, 21, 18, 18, 'icon_star', GOLD, { disabled: true });
 }
 buy_button('btn_melee', -106, BTN_BLUE, 'icon_sword');
 buy_button('btn_archer', -28, BTN_MINT, 'icon_bow');
@@ -172,7 +170,7 @@ box('talents_border', 'talents_win', 0, 188, 258, 3, 'square', GOLD);
 // Modal Header
 text('txt_talents_title', 'talents_win', -114, 162, 'TALENTS', 0.44, GOLD, { pivot: 'PIVOT_W', w: 120 });
 box('talents_coins_box', 'talents_win', 38, 162, 90, 26, 'panel', C('#0c0f1c', 0.8), { slice: 8 });
-box('talents_coin_icon', 'talents_coins_box', -32, 0, 16, 16, 'icon_star');
+box('talents_coin_icon', 'talents_coins_box', -32, 0, 16, 16, 'coin');
 text('txt_talents_coins', 'talents_coins_box', 6, 0, '0', 0.35, WHITE, { w: 68 });
 
 box('btn_talents_close', 'talents_win', 114, 162, 32, 32, 'btn', C('#e84258'), { slice: 10 });
@@ -197,10 +195,32 @@ for (const t of talentsList) {
 
   const btnId = 'btn_t_buy_' + t.id;
   box(btnId, cardId, 88, -10, 62, 34, 'btn', BTN_GREEN, { slice: 10 });
-  box('t_buy_coin_' + t.id, btnId, -16, 0, 14, 14, 'icon_star');
+  box('t_buy_coin_' + t.id, btnId, -16, 0, 14, 14, 'coin');
   text('txt_t_cost_' + t.id, btnId, 7, 0, '40', 0.32, WHITE, { w: 40 });
   text('txt_t_max_' + t.id, btnId, 0, 0, 'MAX', 0.34, C('#c0c8d8'), { disabled: true });
 }
+// ---------------- GOLDEN CHEST 3-CARD CHOICE MODAL ----------------
+pane('chest_modal', null, 150, 300, { disabled: true });
+box('chest_dim', 'chest_modal', 0, 0, 1200, 720, 'square', C('#080a14', 0.85));
+box('chest_win', 'chest_modal', 0, 8, 286, 232, 'panel', C('#15192b', 0.98), { slice: 16 });
+box('chest_border', 'chest_win', 0, 112, 274, 3, 'square', GOLD);
+box('chest_icon', 'chest_win', -98, 86, 26, 26, 'icon_chest');
+text('txt_chest_title', 'chest_win', 12, 86, 'CHOOSE A CARD', 0.40, GOLD, { w: 220 });
+
+const choiceXs = [-88, 0, 88];
+for (let i = 1; i <= 3; i++) {
+  const cx = choiceXs[i - 1];
+  const cid = 'btn_choice_' + i;
+  box(cid, 'chest_win', cx, -16, 82, 148, 'panel', C('#1e243c', 0.96), { slice: 12 });
+  box('choice_glow_' + i, cid, 0, 22, 86, 86, 'squad_glow', C('#ffcf3a', 0.45));
+  box('choice_icon_' + i, cid, 0, 22, 70, 70, 'cards/card_upgrade', WHITE);
+  text('txt_choice_name_' + i, cid, 0, -34, 'Upgrade', 0.30, WHITE, { w: 78 });
+  text('txt_choice_desc_' + i, cid, 0, -56, '+1 Tier', 0.25, C('#a4b6da'), { w: 78 });
+  box('choice_cover_' + i, cid, 0, 0, 80, 146, 'panel', C('#273056', 0.98), { slice: 12, disabled: true });
+  box('choice_cover_icon_' + i, 'choice_cover_' + i, 0, 6, 42, 42, 'icon_star', GOLD);
+  text('choice_cover_q_' + i, 'choice_cover_' + i, 0, -40, '?', 0.56, GOLD);
+}
+
 // ---------------- FLYING COIN TEMPLATE ----------------
 box('coin_fly', null, -100, -100, 18, 18, 'coin', WHITE, { disabled: true });
 
@@ -212,6 +232,10 @@ fonts {
 textures {
   name: "game"
   texture: "/main/assets/game.atlas"
+}
+textures {
+  name: "cards"
+  texture: "/main/assets/cards.atlas"
 }
 `;
 const footer = `material: "/builtins/materials/gui.material"

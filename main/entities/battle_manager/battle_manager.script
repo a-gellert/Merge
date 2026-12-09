@@ -285,11 +285,14 @@ EFFECTS.sell = function(pos)
 end
 
 EFFECTS.crate_open = function(pos, extra)
-	sound.play("merge", 0.75, 1.2)
+	sound.play("merge", 0.65, 0.85)
 	local tint = (extra and extra.golden) and GOLD or vmath.vector4(0.95, 0.75, 0.45, 1)
-	puff(pos, vmath.vector4(1, 0.95, 0.8, 0.9), 0.5, 2.0, 0.3)
-	sparks(pos, 12, tint, WHITE, 20, 55, 0.9, 0.4)
-	shake(0.005, 0.1)
+	puff(pos, vmath.vector4(1, 0.95, 0.8, 0.9), 0.5, 2.0, 0.35)
+	sparks(pos, 10, tint, WHITE, 18, 48, 0.85, 0.45)
+	shake(0.004, 0.12)
+	if extra and extra.golden_proc then
+		EFFECTS.lucky(pos)
+	end
 end
 
 EFFECTS.clash = function(pos, extra)
@@ -481,9 +484,72 @@ EFFECTS.unit_death_burst = function(pos, sq)
 end
 
 EFFECTS.drum_tap = function(pos)
-	sound.play("hit", 0.45, 1.35)
-	ring(pos, vmath.vector4(1, 0.8, 0.3, 0.8), 0.15, 0.9, 0.22)
-	sparks(pos, 4, vmath.vector4(1, 0.6, 0.15, 1), GOLD, 10, 26, 0.5, 0.2)
+	sound.play("hit", 0.35, 1.45)
+	ring(pos, vmath.vector4(0.55, 0.92, 1.0, 0.75), 0.12, 0.75, 0.18)
+	sparks(pos, 3, vmath.vector4(0.45, 0.92, 1.0, 1), GOLD, 8, 22, 0.45, 0.16)
+end
+
+local LIGHTNING_PALETTE = {
+	vmath.vector4(0.45, 0.92, 1.0, 1), -- Electric cyan
+	vmath.vector4(1.0, 1.0, 1.0, 1),   -- White core
+	vmath.vector4(0.30, 0.70, 1.0, 1), -- Sky azure
+	vmath.vector4(1.0, 0.92, 0.40, 1), -- Spark gold
+}
+
+EFFECTS.mini_zap = function(pos)
+	if frame_budget.hit >= MAX_HIT_FX_PER_FRAME then return end
+	frame_budget.hit = frame_budget.hit + 1
+	sound.play("lightning", 0.28, 1.8)
+	local landscape = layout.is_landscape()
+	local rot = layout.get_upright_rotation() + (math.random() - 0.5) * 0.35
+	local offset = 24
+	local bolt_pos = landscape
+		and vmath.vector3(pos.x - offset, pos.y, 0)
+		or vmath.vector3(pos.x, pos.y + offset, 0)
+	fx(bolt_pos, {
+		anim = "fx_bolt",
+		tint = vmath.vector4(0.55, 0.95, 1.0, 0.95),
+		rot = rot,
+		s0 = 0.48, sy0 = 0.48,
+		s1 = 0.12, sy1 = 0.48,
+		dur = 0.11,
+		z = 0.80,
+	})
+	ring(pos, vmath.vector4(0.45, 0.92, 1.0, 0.85), 0.12, 0.7, 0.16)
+	hit_sparks(pos, 5, LIGHTNING_PALETTE, nil, nil, 8, 28, 0.65, 0.15)
+end
+
+EFFECTS.lightning_strike = function(pos, extra)
+	sound.play("lightning", 0.85)
+	local landscape = layout.is_landscape()
+	local rot = layout.get_upright_rotation()
+	-- fx_bolt is 64x128 vertical: center it above the impact point along screen-up
+	local bolt_pos = landscape
+		and vmath.vector3(pos.x - 62, pos.y, 0)
+		or vmath.vector3(pos.x, pos.y + 62, 0)
+	fx(bolt_pos, {
+		anim = "fx_bolt",
+		tint = vmath.vector4(0.65, 0.95, 1.0, 1),
+		rot = rot,
+		s0 = 1.25, sy0 = 1.25,
+		s1 = 0.35, sy1 = 1.25,
+		dur = 0.22,
+		z = 0.82,
+	})
+	fx(bolt_pos, {
+		anim = "fx_bolt",
+		tint = WHITE,
+		rot = rot,
+		s0 = 0.75, sy0 = 1.25,
+		s1 = 0.15, sy1 = 1.25,
+		dur = 0.14,
+		z = 0.83,
+	})
+	puff(pos, vmath.vector4(0.55, 0.92, 1.0, 0.85), 0.4, 2.2, 0.28)
+	ring(pos, vmath.vector4(0.45, 0.92, 1.0, 0.95), 0.2, 2.1, 0.32)
+	ring(pos, WHITE, 0.15, 1.4, 0.22, 0.04)
+	hit_sparks(pos, 16, LIGHTNING_PALETTE, nil, nil, 16, 62, 1.05, 0.28)
+	shake((extra and extra.is_boss) and 0.012 or 0.009, 0.16)
 end
 
 EFFECTS.battle_start = function(pos)
@@ -556,6 +622,7 @@ local function setup_msg(sq)
 		pos = sq.current_pos,
 		is_merge = sq.is_merge,
 		is_boss = sq.is_boss,
+		boss_variant = sq.boss_variant,
 	}
 end
 
@@ -719,12 +786,12 @@ local function make_handlers(self)
 			end)
 		end,
 
-		despawn_crate = function(crate, callback)
+		despawn_crate = function(crate, callback, golden_proc)
 			local id = crate.go_id
 			crate.go_id = nil
-			if id then msg.post(id, "crack") end
+			if id then msg.post(id, "crack", { golden_proc = golden_proc }) end
 			if callback then
-				queue(function() timer.delay(0.28, false, callback) end)
+				queue(function() timer.delay(0.30, false, callback) end)
 			end
 		end,
 
@@ -800,6 +867,10 @@ end
 local function autoplay_tick(self)
 	local phase = battle_state.get_phase()
 	if phase == config.PHASE_PREP then
+		if battle_state.get_pending_card_choice() then
+			battle_state.pick_crate_card(1)
+			return
+		end
 		local crates = battle_state.get_crates()
 		if #crates > 0 then battle_state.open_crate(crates[1]) return end
 		if battle_state.auto_merge() then return end

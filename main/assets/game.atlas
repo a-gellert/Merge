@@ -19,6 +19,10 @@ images {
   sprite_trim_mode: SPRITE_TRIM_MODE_OFF
 }
 images {
+  image: "/main/assets/game/fx_bolt.png"
+  sprite_trim_mode: SPRITE_TRIM_MODE_OFF
+}
+images {
   image: "/main/assets/game/fx_puff.png"
   sprite_trim_mode: SPRITE_TRIM_MODE_OFF
 }
@@ -152,6 +156,26 @@ images {
 }
 images {
   image: "/main/assets/game/unit_archer.png"
+  sprite_trim_mode: SPRITE_TRIM_MODE_OFF
+}
+images {
+  image: "/main/assets/game/unit_boss_1.png"
+  sprite_trim_mode: SPRITE_TRIM_MODE_OFF
+}
+images {
+  image: "/main/assets/game/unit_boss_2.png"
+  sprite_trim_mode: SPRITE_TRIM_MODE_OFF
+}
+images {
+  image: "/main/assets/game/unit_boss_3.png"
+  sprite_trim_mode: SPRITE_TRIM_MODE_OFF
+}
+images {
+  image: "/main/assets/game/unit_boss_4.png"
+  sprite_trim_mode: SPRITE_TRIM_MODE_OFF
+}
+images {
+  image: "/main/assets/game/unit_boss_5.png"
   sprite_trim_mode: SPRITE_TRIM_MODE_OFF
 }
 images {
