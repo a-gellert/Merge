@@ -86,23 +86,3 @@ embedded_components {
     y: 1.1
   }
 }
-embedded_components {
-  id: "crown"
-  type: "sprite"
-  data: "default_animation: \"icon_crown\"\n"
-  "material: \"/builtins/materials/sprite.material\"\n"
-  "textures {\n"
-  "  sampler: \"texture_sampler\"\n"
-  "  texture: \"/main/assets/game.atlas\"\n"
-  "}\n"
-  ""
-  position {
-    x: 24
-    y: 20
-    z: 0.3
-  }
-  scale {
-    x: 0.17
-    y: 0.17
-  }
-}

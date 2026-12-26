@@ -1,10 +1,12 @@
 -- Headless balance simulation: a bot plays the campaign through the real modules.
--- usage: luajit tools/balance_sim.lua . [levels=200] [v|x] [skill=1.0] [seed=42]
+-- usage: luajit tools/balance_sim.lua . [levels=200] [v|x] [skill=1.0] [seed=42] [guards=1]
+-- guards=0: the bot never recruits shieldbearers (checks that the third type is a choice, not a tax)
 -- luajit ships with Defold: %LOCALAPPDATA%/Defold/unpack/<sha>/x86_64-win32/bin/luajit-64.exe
 local root = arg[1]
 local MAX_LEVEL = tonumber(arg[2]) or 200
 local VERBOSE = arg[3] == "v"
 local SKILL = tonumber(arg[4]) or 1.0 -- 1 = smart bot, <1 = sloppier (skips some merges/buys)
+local USE_GUARDS = arg[6] ~= "0"
 package.path = root .. "/?.lua;" .. package.path
 
 -- ---- Defold stubs ----
@@ -62,6 +64,23 @@ local function best_squad(pred)
 	return best
 end
 
+-- Army mix the bot aims for; shieldbearers join once they are unlocked
+local MIX = { [config.UNIT_MELEE] = 1.0, [config.UNIT_ARCHER] = 0.6, [config.UNIT_GUARD] = 0.4 }
+local function pick_unit()
+	local counts = {}
+	for _, sq in ipairs(bs.get_player_squads()) do
+		counts[sq.unit_type] = (counts[sq.unit_type] or 0) + 1
+	end
+	local best, best_fill
+	for _, t in ipairs(config.PLAYER_UNITS) do
+		if t ~= config.UNIT_GUARD or (USE_GUARDS and bs.is_unit_unlocked(t)) then
+			local fill = (counts[t] or 0) / MIX[t]
+			if not best_fill or fill < best_fill then best, best_fill = t, fill end
+		end
+	end
+	return best
+end
+
 local function bot_prep()
 	local actions = 0
 	-- crates & cards
@@ -74,7 +93,7 @@ local function bot_prep()
 		if t == cards.CARD_UPGRADE or t == cards.CARD_CLONE then
 			target = best_squad(function(s) return cards.can_apply(t, s) end)
 		elseif t == cards.CARD_SHIELD or t == cards.CARD_RAGE then
-			target = best_squad(function(s) return s.unit_type == config.UNIT_MELEE end)
+			target = best_squad(function(s) return config.is_frontline(s.unit_type) end)
 		elseif t == cards.CARD_FIRE then
 			target = best_squad(function(s) return s.unit_type == config.UNIT_ARCHER end)
 		end
@@ -96,11 +115,7 @@ local function bot_prep()
 			merged = true
 		end
 		if economy.can_afford_buy() then
-			local melee, archer = 0, 0
-			for _, sq in ipairs(bs.get_player_squads()) do
-				if sq.unit_type == config.UNIT_MELEE then melee = melee + 1 else archer = archer + 1 end
-			end
-			local t = (archer < melee * 0.6) and config.UNIT_ARCHER or config.UNIT_MELEE
+			local t = pick_unit()
 			if bs.has_free_cell() then
 				bs.buy_unit(t)
 				actions = actions + 1
@@ -131,6 +146,7 @@ local losses_total = 0
 local level_losses = 0
 local level = 1
 local level_stats = {}
+local trait_stats = {}
 local milestones = { 150, 300, 600, 900, 1800, 3600, 7200, 10800, 14400 }
 local mi = 1
 
@@ -161,6 +177,11 @@ while level <= MAX_LEVEL do
 	end
 	st.attempts = st.attempts + 1
 	if res.win then st.wins = st.wins + 1 else st.losses = st.losses + 1 end
+	local tr = levels.get_trait(level) or "plain"
+	if levels.get_step(level) % 5 == 0 then tr = "boss+" .. tr end
+	local ts = trait_stats[tr] or { n = 0, l = 0, t = 0 }
+	trait_stats[tr] = ts
+	ts.n, ts.l, ts.t = ts.n + 1, ts.l + (res.win and 0 or 1), ts.t + t
 	battles = battles + 1
 	btime_sum = btime_sum + t
 
@@ -196,6 +217,10 @@ end
 print(string.format("levels %d, total %.1f min, losses %d, avg battle %.1fs, best T%d",
 	level - 1, total_time / 60, losses_total, btime_sum / battles, economy.get_best_tier()))
 for _, r in ipairs(rows) do print(r) end
+
+for tr, ts in pairs(trait_stats) do
+	print(string.format("trait %-11s battles %3d  losses %3d (%4.1f%%)  avg %4.1fs", tr, ts.n, ts.l, ts.l / ts.n * 100, ts.t / ts.n))
+end
 
 -- Per-level loss rates: reveal paired difficulty spikes (e.g. L14 -> L15).
 -- Requires at least 4 attempts so a single unlucky retry does not dominate.

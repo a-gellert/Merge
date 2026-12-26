@@ -249,8 +249,8 @@ function radialShade(x, y, cx = 24, cy = 27, minV = 0.66) {
 }
 {
   // Boss 1: Horned Warlord (thick curved bull horns + brow ridge)
-  const c = canvas(64, 64);
-  const s = { fill: c.fill.bind(c) };
+  const c = canvas(128, 128);
+  const s = scaled(c, 2);
   const body = circle(32, 38, 19);
   const hornL = union(capsule(18, 25, 9, 14, 4.5), capsule(9, 14, 15, 7, 3.0));
   const hornR = union(capsule(46, 25, 55, 14, 4.5), capsule(55, 14, 49, 7, 3.0));
@@ -267,8 +267,8 @@ function radialShade(x, y, cx = 24, cy = 27, minV = 0.66) {
 }
 {
   // Boss 2: Iron King (squared armored helm + 3-spike crown crest)
-  const c = canvas(64, 64);
-  const s = { fill: c.fill.bind(c) };
+  const c = canvas(128, 128);
+  const s = scaled(c, 2);
   const body = rbox(32, 39, 18.5, 18, 10);
   const crownBase = rbox(32, 22, 14, 4, 2);
   const spL = poly([[18, 21], [15, 9], [25, 19]], 1.2);
@@ -287,8 +287,8 @@ function radialShade(x, y, cx = 24, cy = 27, minV = 0.66) {
 }
 {
   // Boss 3: Cyclops Titan (heavy brute + mohawk + giant eye + tusks)
-  const c = canvas(64, 64);
-  const s = { fill: c.fill.bind(c) };
+  const c = canvas(128, 128);
+  const s = scaled(c, 2);
   const body = ellipse(32, 37, 20, 19);
   const mohawk = union(poly([[26, 20], [32, 6], [38, 20]], 1.6), circle(32, 16, 4.5));
   const tuskL = poly([[20, 50], [23, 40], [26, 51]], 0.9);
@@ -311,8 +311,8 @@ function radialShade(x, y, cx = 24, cy = 27, minV = 0.66) {
 }
 {
   // Boss 4: Spiked Juggernaut (5 radial armor spikes + heavy jawplate)
-  const c = canvas(64, 64);
-  const s = { fill: c.fill.bind(c) };
+  const c = canvas(128, 128);
+  const s = scaled(c, 2);
   const body = circle(32, 37, 18.5);
   const spikes = [];
   for (let i = 0; i < 5; i++) {
@@ -335,8 +335,8 @@ function radialShade(x, y, cx = 24, cy = 27, minV = 0.66) {
 }
 {
   // Boss 5: Abyssal Demon (swept-back devil ears/horns + cheek horns + fangs)
-  const c = canvas(64, 64);
-  const s = { fill: c.fill.bind(c) };
+  const c = canvas(128, 128);
+  const s = scaled(c, 2);
   const body = circle(32, 37, 18);
   const earL = poly([[18, 27], [6, 12], [23, 21]], 1.8);
   const earR = poly([[46, 27], [58, 12], [41, 21]], 1.8);
@@ -723,6 +723,171 @@ icon('icon_hand', s => {
   s.fill(capsule(28, 14, 28, 24, 2), [1, 1, 1, 0.9]);
   s.fill(capsule(41, 30, 41, 34, 1.2), [0.7, 0.72, 0.8, 1]);
 });
+
+// ============ GUARD, SPECIAL ENEMIES, SKINS ============
+// Bodies are white (tinted per team); the face looks up like the other units.
+const litBody = (cx, cy, lo = 1) => (x, y) => {
+  const v = Math.max(0.66, 1.04 - len(x - cx, y - cy) / 30 * 0.42) * lo;
+  return [v, v, v, 1];
+};
+const BODY = {
+  melee: { shape: circle(32, 36, 19), eyeY: 35, top: 17 },
+  archer: { shape: poly([[32, 16], [55, 57], [9, 57]], 6), eyeY: 44, top: 14 },
+  guard: { shape: rbox(32, 36, 21, 18, 9), eyeY: 36, top: 18 },
+};
+function drawEyes(s, y, col = INK) {
+  for (const x of [25, 39]) {
+    s.fill(circle(x, y, 3.8), col);
+    s.fill(circle(x + 1.2, y - 1.2, 1.3), [1, 1, 1, 1]);
+  }
+}
+// Skins change the silhouette (horns, crown, spikes, wings) and the runtime tint.
+const SKIN_ART = {
+  viking(b) {
+    const horn = f => union(capsule(32 + f * 15, b.top + 9, 32 + f * 26, b.top + 2, 4.2), capsule(32 + f * 26, b.top + 2, 32 + f * 24, b.top - 9, 2.8));
+    return { under: union(horn(-1), horn(1)), underCol: [1, 1, 1, 1], band: capsule(18, b.top + 9, 46, b.top + 9, 2.6), bandCol: [0.6, 0.6, 0.64, 1] };
+  },
+  ninja(b) {
+    return { under: union(capsule(44, 50, 57, 57, 3), capsule(44, 50, 52, 62, 2.6)), underCol: [1, 1, 1, 1], body: 0.42, band: rbox(32, b.eyeY, 17, 6, 4), bandCol: [1, 1, 1, 1] };
+  },
+  frost(b) {
+    const sp = (x, h, w) => poly([[x - w, b.top + 7], [x, b.top - h], [x + w, b.top + 7]], 0.8);
+    return { under: union(sp(18, 3, 5), sp(32, 9, 6), sp(46, 3, 5)), underCol: [1, 1, 1, 1], band: capsule(17, b.top + 9, 47, b.top + 9, 2), bandCol: [1, 1, 1, 1] };
+  },
+  royal(b) {
+    const y = b.top;
+    return { over: union(poly([[18, y + 8], [15, y - 6], [25, y + 1], [32, y - 9], [39, y + 1], [49, y - 6], [46, y + 8]], 1)), overCol: [1, 1, 1, 1], under: poly([[14, 44], [50, 44], [57, 61], [7, 61]], 1.5), underCol: [0.72, 0.72, 0.76, 1] };
+  },
+  gold(b) {
+    const wing = f => poly([[32 + f * 14, 34], [32 + f * 30, 20], [32 + f * 28, 34], [32 + f * 30, 46], [32 + f * 16, 46]], 1.2);
+    const star = poly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.4; return [32 + Math.cos(a) * r, b.top + 3 + Math.sin(a) * r]; }), 0.4);
+    return { under: union(wing(-1), wing(1)), underCol: [1, 1, 1, 1], over: star, overCol: [1, 1, 1, 1] };
+  },
+};
+function drawUnit(kind, skin) {
+  const c = canvas(64, 64), s = { fill: c.fill.bind(c) };
+  const b = BODY[kind], art = skin ? SKIN_ART[skin](b) : {};
+  if (art.under) { s.fill(grow(art.under, 2.8), INK); s.fill(art.under, art.underCol); }
+  if (kind === 'melee' && !skin) { const cr = capsule(32, 9, 32, 19, 5); s.fill(grow(cr, 3.4), INK); s.fill(cr, [0.82, 0.82, 0.82, 1]); }
+  s.fill(grow(b.shape, 3.4), INK);
+  s.fill(b.shape, litBody(25, 28, art.body || 1));
+  if (kind === 'guard') {
+    // riveted helmet: brow plate and nose guard
+    s.fill(rbox(32, 27, 18, 3.4, 2), [0.7, 0.7, 0.74, 1]);
+    s.fill(capsule(32, 28, 32, 44, 2.2), [0.7, 0.7, 0.74, 1]);
+  } else if (!art.body) s.fill(ellipse(25, kind === 'archer' ? 33 : 25, 6, 3.8), [1, 1, 1, 0.58]);
+  if (art.band) { s.fill(grow(art.band, 1.6), INK); s.fill(art.band, art.bandCol); }
+  drawEyes(s, b.eyeY);
+  if (art.over) { s.fill(grow(art.over, 2.6), INK); s.fill(art.over, art.overCol); }
+  c.save('unit_' + kind + (skin ? '_' + skin : ''));
+}
+drawUnit('guard');
+for (const skin of Object.keys(SKIN_ART)) for (const kind of Object.keys(BODY)) drawUnit(kind, skin);
+{
+  // Shield of a guard: kite shape, white field tinted by tier (128 px like the weapon skins)
+  const c = canvas(128, 128), s = scaled(c, 2);
+  const kite = poly([[10, 12], [32, 7], [54, 12], [52, 36], [32, 58], [12, 36]], 3);
+  s.fill(grow(kite, 3.4), INK);
+  s.fill(kite, [0.62, 0.62, 0.68, 1]);
+  const field = grow(kite, -4.6);
+  s.fill(field, grad([1, 1, 1], [0.8, 0.8, 0.86], 10, 54));
+  s.fill(inter(field, (x, y) => x - 32), [1, 1, 1, 0.55]);
+  s.fill(union(capsule(32, 18, 32, 42, 2.6), capsule(22, 26, 42, 26, 2.6)), [0.36, 0.36, 0.44, 0.9]);
+  c.save('unit_shield');
+}
+{
+  // Flyer: bat with spread wings, reads as "in the air" at 12 px
+  const c = canvas(64, 64), s = { fill: c.fill.bind(c) };
+  const wing = f => poly([[32 + f * 6, 30], [32 + f * 18, 15], [32 + f * 30, 22], [32 + f * 27, 44], [32 + f * 20, 36], [32 + f * 14, 46], [32 + f * 8, 40]], 0.8);
+  const ears = union(poly([[23, 24], [21, 11], [30, 20]], 0.8), poly([[41, 24], [43, 11], [34, 20]], 0.8));
+  const body = ellipse(32, 34, 11, 13);
+  s.fill(grow(union(wing(-1), wing(1), body, ears), 2.8), INK);
+  s.fill(union(wing(-1), wing(1)), [0.7, 0.7, 0.74, 1]);
+  s.fill(union(body, ears), litBody(28, 28));
+  s.fill(circle(28, 32, 3), INK); s.fill(circle(36, 32, 3), INK);
+  s.fill(circle(28.8, 31, 1.1), [1, 1, 1, 1]); s.fill(circle(36.8, 31, 1.1), [1, 1, 1, 1]);
+  s.fill(poly([[28, 40], [30, 45], [32, 40]], 0.2), [1, 1, 1, 1]); s.fill(poly([[32, 40], [34, 45], [36, 40]], 0.2), [1, 1, 1, 1]);
+  c.save('unit_flyer');
+}
+{
+  // Siege: wheeled mortar, barrel points forward
+  const c = canvas(64, 64), s = { fill: c.fill.bind(c) };
+  const wheel = f => rbox(32 + f * 20, 42, 5, 13, 4);
+  const hull = rbox(32, 42, 15, 14, 5), barrel = rbox(32, 21, 8.5, 15, 4), muzzle = rbox(32, 8.5, 11, 4, 2.5);
+  s.fill(grow(union(wheel(-1), wheel(1), hull, barrel, muzzle), 3), INK);
+  for (const f of [-1, 1]) { s.fill(wheel(f), [0.5, 0.5, 0.56, 1]); for (const y of [35, 42, 49]) s.fill(capsule(32 + f * 17, y, 32 + f * 23, y, 1), INK); }
+  s.fill(hull, litBody(27, 34)); s.fill(barrel, litBody(28, 14)); s.fill(muzzle, [0.72, 0.72, 0.76, 1]);
+  s.fill(circle(32, 42, 6), INK); s.fill(circle(32, 42, 3.4), [1, 1, 1, 1]);
+  c.save('unit_siege');
+}
+{
+  // Mortar shell
+  const c = canvas(32, 32), s = { fill: c.fill.bind(c) };
+  s.fill(circle(16, 16, 12), INK);
+  s.fill(circle(16, 16, 9.4), (x, y) => { const v = Math.max(0.3, 0.8 - len(x - 12, y - 11) / 26); return [v, v * 0.95, v * 0.95, 1]; });
+  s.fill(ellipse(12.5, 11.5, 3, 2), [1, 1, 1, 0.8]);
+  c.save('shell');
+}
+
+// ============ BIOME PROPS (baked colors, 64 units on 96 px) ============
+function prop(name, draw) { const c = canvas(96, 96); draw(scaled(c, 1.5)); c.save('prop_' + name); }
+const flat = { gloss: false };
+prop('bush', s => {
+  sticker(s, union(circle(20, 42, 13), circle(43, 42, 14), circle(32, 30, 15), rbox(32, 48, 24, 7, 6)), [0.56, 0.85, 0.36], [0.2, 0.5, 0.25], 14, 56, flat);
+  for (const [x, y] of [[24, 36], [38, 28], [44, 43]]) s.fill(circle(x, y, 3), [1, 0.55, 0.5, 1]);
+});
+prop('rock', s => {
+  sticker(s, poly([[10, 54], [15, 32], [29, 20], [44, 27], [55, 54]], 3), [0.86, 0.88, 0.92], [0.46, 0.49, 0.56], 18, 57, flat);
+  s.fill(poly([[18, 35], [29, 24], [32, 38], [22, 44]], 1), [1, 1, 1, 0.35]);
+});
+prop('cactus', s => {
+  sticker(s, union(capsule(32, 16, 32, 54, 8), capsule(14, 30, 14, 36, 5), capsule(14, 38, 30, 40, 4.5), capsule(50, 22, 50, 30, 5), capsule(50, 32, 34, 34, 4.5)), [0.5, 0.86, 0.42], [0.16, 0.5, 0.3], 10, 60, flat);
+  for (const y of [20, 30, 40, 50]) s.fill(capsule(32, y, 32, y + 4, 1), [0.9, 1, 0.75, 0.9]);
+});
+prop('bones', s => {
+  sticker(s, union(circle(32, 28, 17), rbox(32, 46, 10, 8, 3)), [1, 0.98, 0.9], [0.78, 0.72, 0.62], 12, 54, flat);
+  s.fill(circle(25, 29, 5), INK); s.fill(circle(39, 29, 5), INK); s.fill(poly([[32, 35], [29, 41], [35, 41]], 0.4), INK);
+  for (const x of [27, 32, 37]) s.fill(capsule(x, 47, x, 53, 0.9), INK);
+});
+prop('mushroom', s => {
+  sticker(s, rbox(32, 46, 7, 13, 4), [1, 0.96, 0.86], [0.8, 0.72, 0.6], 34, 58, flat);
+  sticker(s, inter(ellipse(32, 36, 25, 25), (x, y) => y - 38), [1, 0.5, 0.45], [0.75, 0.16, 0.26], 10, 38, flat);
+  for (const [x, y, r] of [[22, 28, 4], [35, 19, 4.6], [45, 30, 3.4]]) s.fill(circle(x, y, r), [1, 1, 1, 0.95]);
+});
+prop('pine', s => {
+  sticker(s, rbox(32, 56, 4, 5, 1), WOOD[0], WOOD[1], 50, 62, flat);
+  sticker(s, union(poly([[32, 6], [47, 27], [17, 27]], 1.5), poly([[32, 17], [51, 41], [13, 41]], 1.5), poly([[32, 29], [55, 54], [9, 54]], 1.5)), [0.42, 0.72, 0.66], [0.13, 0.38, 0.42], 8, 56, flat);
+  for (const [y, w] of [[8, 5], [24, 7], [38, 8]]) s.fill(poly([[32, y], [32 + w, y + 9], [32 - w, y + 9]], 1.5), [1, 1, 1, 0.95]);
+});
+prop('crystal', s => {
+  sticker(s, union(poly([[32, 6], [42, 22], [38, 56], [26, 56], [22, 22]], 1), poly([[13, 28], [21, 36], [24, 56], [12, 56], [7, 40]], 1), poly([[51, 24], [58, 38], [52, 56], [40, 56], [44, 34]], 1)), [0.85, 0.97, 1], [0.34, 0.58, 0.95], 6, 58, flat);
+  s.fill(poly([[32, 9], [32, 54], [27, 54], [24, 23]], 0.4), [1, 1, 1, 0.5]);
+});
+prop('deadtree', s => {
+  sticker(s, union(capsule(32, 58, 32, 28, 5), capsule(32, 34, 16, 18, 3.2), capsule(32, 30, 47, 12, 3.2), capsule(20, 22, 9, 24, 2.2), capsule(42, 18, 55, 22, 2.2), capsule(32, 28, 31, 8, 2.6)), [0.62, 0.5, 0.46], [0.3, 0.22, 0.24], 8, 60, flat);
+});
+
+// ============ NEW ICONS ============
+icon('icon_map', s => {
+  sticker(s, poly([[7, 14], [24, 8], [40, 14], [57, 8], [57, 50], [40, 56], [24, 50], [7, 56]], 1.5), [1, 0.93, 0.72], [0.86, 0.68, 0.42], 8, 56);
+  s.fill(capsule(24, 11, 24, 48, 0.9), [0.6, 0.42, 0.24, 0.7]); s.fill(capsule(40, 16, 40, 53, 0.9), [0.6, 0.42, 0.24, 0.7]);
+  for (const [x, y] of [[14, 44], [21, 39], [29, 38], [35, 32]]) s.fill(circle(x, y, 2.2), [0.85, 0.24, 0.24, 1]);
+  s.fill(union(capsule(42, 20, 51, 29, 2.4), capsule(51, 20, 42, 29, 2.4)), [0.85, 0.2, 0.24, 1]);
+});
+icon('icon_skin', s => {
+  const helm = union(inter(circle(32, 32, 19), (x, y) => y - 36), rbox(32, 40, 19, 11, 5));
+  const horn = f => union(capsule(32 + f * 18, 26, 32 + f * 26, 18, 4), capsule(32 + f * 26, 18, 32 + f * 25, 9, 2.6));
+  sticker(s, union(horn(-1), horn(1)), [1, 0.98, 0.9], [0.82, 0.74, 0.6], 8, 28, flat);
+  sticker(s, helm, [0.98, 0.72, 0.95], [0.6, 0.28, 0.86], 13, 51);
+  s.fill(rbox(32, 38, 13, 4.4, 2.2), INK);
+  s.fill(capsule(32, 14, 32, 48, 2.4), [1, 0.86, 0.36, 1]);
+});
+icon('icon_lock', s => {
+  sticker(s, inter(ring(32, 27, 12, 7), (x, y) => y - 32), STEEL[0], STEEL[1], 10, 34, flat);
+  sticker(s, rbox(32, 42, 18, 14, 5), GOLDC[0], GOLDC[1], 28, 56);
+  s.fill(union(circle(32, 40, 3.6), capsule(32, 41, 32, 48, 1.9)), INK);
+});
+icon('icon_check', s => sticker(s, union(capsule(14, 34, 27, 47, 5.5), capsule(27, 47, 51, 17, 5.5)), [0.62, 1, 0.5], [0.16, 0.72, 0.32], 12, 52));
 
 // Optional contact sheet: PREVIEW=sheet.png node tools/gen_sprites.js <out_dir>
 if (process.env.PREVIEW) {

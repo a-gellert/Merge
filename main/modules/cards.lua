@@ -7,10 +7,10 @@ local M = {}
 -- 6 Card Types
 M.CARD_UPGRADE = "upgrade" -- +1 Tier on a support squad
 M.CARD_CLONE   = "clone"   -- Clone a support squad to an empty cell
-M.CARD_MORPH   = "morph"   -- Swap Melee <-> Archer
-M.CARD_SHIELD  = "shield"  -- Melee: +40% HP shield for the next battle
+M.CARD_MORPH   = "morph"   -- Next unit type: melee -> archer -> shieldbearer (once unlocked)
+M.CARD_SHIELD  = "shield"  -- Melee/shieldbearer: +40% HP shield for the next battle
 M.CARD_FIRE    = "fire"    -- Archer: +40% damage, fire arrows for the next battle
-M.CARD_RAGE    = "rage"    -- Melee: +43% attack speed, +25% move speed for the next battle
+M.CARD_RAGE    = "rage"    -- Melee/shieldbearer: +43% attack speed, +25% move speed for the next battle
 
 M.ALL_CARDS = {
 	M.CARD_UPGRADE,
@@ -55,7 +55,7 @@ function M.can_apply(card_type, squad)
 	elseif card_type == M.CARD_MORPH then
 		return true
 	elseif card_type == M.CARD_SHIELD or card_type == M.CARD_RAGE then
-		return squad.unit_type == config.UNIT_MELEE
+		return config.is_frontline(squad.unit_type)
 	elseif card_type == M.CARD_FIRE then
 		return squad.unit_type == config.UNIT_ARCHER
 	end

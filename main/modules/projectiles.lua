@@ -24,14 +24,45 @@ function M.clear()
 	end
 end
 
-function M.spawn(from_x, from_y, target, damage, miss_radius, is_fire, team)
-	local arrow
+local function take_free()
 	for i = 1, #pool do
-		if not pool[i].active then
-			arrow = pool[i]
-			break
-		end
+		if not pool[i].active then return pool[i] end
 	end
+	return nil
+end
+
+local function launch(p, from_x, from_y, tx, ty, speed, max_lift, lift_k)
+	local dx, dy = tx - from_x, ty - from_y
+	local dist = math.max(1, math.sqrt(dx * dx + dy * dy))
+	spawn_counter = spawn_counter + 1
+	p.active = true
+	p.version = spawn_counter
+	p.sx, p.sy = from_x, from_y
+	p.tx, p.ty = tx, ty
+	p.x, p.y = from_x, from_y
+	p.t = 0
+	p.dur = dist / speed
+	p.h = math.min(max_lift, dist * lift_k)
+	p.lift = 0
+	p.angle = math.atan2(dy, dx)
+end
+
+-- Mortar shell: flies to the spot where the target stood and hits an area.
+-- on_hit gets target = nil and is_shell = true, battle_state deals the splash.
+function M.spawn_shell(from_x, from_y, target, damage, team)
+	local p = take_free()
+	if not p then return false end
+	launch(p, from_x, from_y, target.current_pos.x, target.current_pos.y, config.SHELL_SPEED, 70, 0.4)
+	p.is_shell = true
+	p.is_fire = false
+	p.target = nil
+	p.damage = damage
+	p.team = team
+	return true
+end
+
+function M.spawn(from_x, from_y, target, damage, miss_radius, is_fire, team)
+	local arrow = take_free()
 	if not arrow then return false end
 
 	-- Aim at a random living warrior of the target formation, with a little scatter
@@ -52,27 +83,18 @@ function M.spawn(from_x, from_y, target, damage, miss_radius, is_fire, team)
 
 	local tx = target.current_pos.x + ox
 	local ty = target.current_pos.y + oy
-	local dx, dy = tx - from_x, ty - from_y
-	local dist = math.max(1, math.sqrt(dx * dx + dy * dy))
 
-	spawn_counter = spawn_counter + 1
-	arrow.active = true
-	arrow.version = spawn_counter
-	arrow.sx, arrow.sy = from_x, from_y
-	arrow.tx, arrow.ty = tx, ty
-	arrow.x, arrow.y = from_x, from_y
-	arrow.t = 0
-	arrow.dur = dist / config.PROJECTILE_SPEED
-	arrow.h = math.min(42, dist * 0.28)
+	launch(arrow, from_x, from_y, tx, ty, config.PROJECTILE_SPEED, 42, 0.28)
+	arrow.is_shell = false
 	arrow.target = target
 	arrow.damage = damage
 	arrow.is_fire = is_fire
 	arrow.team = team
-	arrow.angle = math.atan2(dy, dx)
 	return true
 end
 
--- on_hit(target, damage, x, y, is_fire, team) is called when an arrow lands on its squad
+-- on_hit(target, damage, x, y, is_fire, team, is_shell) is called when an arrow lands
+-- on its squad or a shell reaches the ground
 function M.update(dt, on_hit)
 	for i = 1, #pool do
 		local p = pool[i]
@@ -82,7 +104,9 @@ function M.update(dt, on_hit)
 				p.active = false
 				local tgt = p.target
 				p.target = nil
-				if tgt and tgt.is_alive then
+				if p.is_shell then
+					on_hit(nil, p.damage, p.tx, p.ty, false, p.team, true)
+				elseif tgt and tgt.is_alive then
 					local hx = p.tx - tgt.current_pos.x
 					local hy = p.ty - tgt.current_pos.y
 					local hit_r = math.max(config.PROJECTILE_HIT_RADIUS, 4.0 * math.sqrt(tgt.unit_count or 1) + 16)

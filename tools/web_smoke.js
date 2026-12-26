@@ -28,6 +28,8 @@ const BROWSER = [
 fs.mkdirSync(OUT, { recursive: true });
 
 const POKI_MOCK = `<script>
+// The debug engine calls glGetError after every GL call: 95% of the frame in a headless browser
+WebGL2RenderingContext.prototype.getError = WebGLRenderingContext.prototype.getError = () => 0;
 window.PokiSDK = {
   init: () => Promise.resolve(),
   gameLoadingProgress() {}, gameLoadingFinished() {},
@@ -84,7 +86,7 @@ async function main() {
   const profile = path.join(require('os').tmpdir(), 'merge_smoke_profile_' + Date.now());
   const browser = spawn(BROWSER, [
     '--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`,
-    `--window-size=${WINDOW[0]},${WINDOW[1]}`, '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    `--window-size=${WINDOW[0]},${WINDOW[1]}`, ...(process.env.GPU === '1' ? ['--use-angle=d3d11'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     '--autoplay-policy=no-user-gesture-required', '--no-first-run', 'about:blank',
   ], { stdio: 'ignore' });
 
@@ -121,7 +123,7 @@ async function main() {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       await sleep(50);
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-      await sleep(50);
+      await sleep(150); // longer than a frame of the software renderer
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
     }, t * 1000);
   }

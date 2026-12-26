@@ -3,6 +3,7 @@
 local config = require("main.modules.config")
 local layout = require("main.modules.layout")
 local sound = require("main.modules.sound")
+local skins = require("main.modules.skins")
 
 local WHITE = vmath.vector4(1, 1, 1, 1)
 local SHADOW = vmath.vector4(0, 0, 0, 0.32)
@@ -63,10 +64,61 @@ local function set_badge_visible(self, visible)
 	msg.post(self.badge_label_url, cmd)
 end
 
-local SWORD_REST_POS = vmath.vector3(8.5, 0.5, 0.02)
-local SWORD_REST_ANGLE = -15
-local BOW_REST_POS = vmath.vector3(0, 7.0, 0.02)
-local BOW_REST_ANGLE = 0
+-- Rest pose of a weapon relative to its warrior. Flyers and mortars carry none.
+local WEAPONS = {
+	sword = { pos = vmath.vector3(8.5, 0.5, 0.02), angle = -15, scale = 1, factory = "#sword_factory" },
+	bow = { pos = vmath.vector3(0, 7.0, 0.02), angle = 0, scale = 1, factory = "#bow_factory" },
+	shield = { pos = vmath.vector3(-7.5, 2.0, 0.02), angle = 0, scale = 0.44, factory = "#sword_factory" },
+}
+local UNIT_WEAPON = {
+	[config.UNIT_MELEE] = "sword",
+	[config.UNIT_ARCHER] = "bow",
+	[config.UNIT_GUARD] = "shield",
+}
+
+local SQUARE_SIZE = 8 -- px of square.png
+local BAR_W, BAR_H, BAR_OFFSET = 48, 5, 44
+
+-- Boss HP bar: two square sprites, upright in both orientations
+local function clear_boss_bar(self)
+	if not self.boss_bar then return end
+	for _, b in ipairs(self.boss_bar) do
+		if go.exists(b.id) then go.delete(b.id) end
+	end
+	self.boss_bar = nil
+end
+
+local function update_boss_bar(self, frac)
+	if not self.boss_bar then return end
+	self.boss_frac = frac or self.boss_frac or 1
+	local landscape = layout.is_landscape()
+	local rot = vmath.quat_rotation_z(layout.get_upright_rotation())
+	for i, b in ipairs(self.boss_bar) do
+		if not go.exists(b.id) then return end
+		local w = (i == 1) and BAR_W + 3 or math.max(0.5, BAR_W * self.boss_frac)
+		local h = (i == 1) and BAR_H + 3 or BAR_H
+		local shift = (i == 1) and 0 or (w - BAR_W) * 0.5
+		go.set_scale(vmath.vector3(w / SQUARE_SIZE, h / SQUARE_SIZE, 1), b.id)
+		go.set_position(landscape and vmath.vector3(-BAR_OFFSET, shift, 0.3 + i * 0.01)
+			or vmath.vector3(shift, BAR_OFFSET, 0.3 + i * 0.01), b.id)
+		go.set_rotation(rot, b.id)
+	end
+end
+
+local function create_boss_bar(self)
+	clear_boss_bar(self)
+	self.boss_bar = {}
+	local tints = { vmath.vector4(0.09, 0.10, 0.16, 0.9), vmath.vector4(1.0, 0.30, 0.28, 1) }
+	for i = 1, 2 do
+		local id = factory.create("/battle_manager#effect_factory")
+		go.set_parent(id, go.get_id(), false)
+		local url = sprite_url(id)
+		sprite.play_flipbook(url, hash("square"))
+		go.set(url, "tint", tints[i])
+		self.boss_bar[i] = { id = id }
+	end
+	update_boss_bar(self, 1)
+end
 
 local function clear_warriors(self)
 	for i = 1, #self.warriors do
@@ -84,6 +136,7 @@ local function play_sword_swing(w, delay, swing_type)
 	go.cancel_animations(s_id, "position")
 	go.cancel_animations(s_id, "euler.z")
 
+	local SWORD_REST_POS, SWORD_REST_ANGLE = w.rest_pos, w.rest_angle
 	if swing_type == 1 then
 		-- Wide slash: wind-up back, then whip across with forward lunge, then recover
 		go.set(s_id, "euler.z", SWORD_REST_ANGLE)
@@ -126,6 +179,15 @@ local function play_sword_swing(w, delay, swing_type)
 	end
 end
 
+-- Shield bash: push the shield forward, then pull it back
+local function play_shield_bash(w, delay)
+	local s_id = w.weapon_id
+	if not s_id or not go.exists(s_id) then return end
+	go.cancel_animations(s_id, "position")
+	go.set_position(w.rest_pos, s_id)
+	go.animate(s_id, "position", go.PLAYBACK_ONCE_PINGPONG, vmath.vector3(-5.0, 8.0, 0.02), go.EASING_OUTQUAD, 0.24, delay)
+end
+
 -- Bow shooting animation: tension draw & aim, snap release with kick/recoil, return to rest
 local function play_bow_shoot(w, delay)
 	local b_id = w.weapon_id
@@ -134,6 +196,7 @@ local function play_bow_shoot(w, delay)
 	go.cancel_animations(b_id, "scale")
 	go.cancel_animations(b_id, "euler.z")
 
+	local BOW_REST_POS = w.rest_pos
 	local aim_tilt = (math.random() - 0.5) * 12
 	go.set_position(BOW_REST_POS, b_id)
 	go.set(b_id, "euler.z", 0)
@@ -171,6 +234,7 @@ end
 
 local function setup_visuals(self, data)
 	clear_warriors(self)
+	clear_boss_bar(self)
 
 	self.team = data.team or config.TEAM_PLAYER
 	self.unit_type = data.unit_type
@@ -179,15 +243,14 @@ local function setup_visuals(self, data)
 	self.boss_variant = data.boss_variant
 	local is_enemy = (self.team == config.TEAM_ENEMY)
 
-	if is_enemy then
-		if self.is_boss and self.boss_variant then
-			self.base_tint = config.get_boss_tint(self.boss_variant)
-		else
-			self.base_tint = (data.unit_type == config.UNIT_ARCHER) and config.COLOR_ENEMY_ARCHER or config.COLOR_ENEMY_MELEE
-		end
+	if not is_enemy then
+		self.base_tint = skins.get_tint(self.unit_type, data.skin)
+	elseif self.is_boss then
+		self.base_tint = config.get_boss_tint(self.boss_variant)
 	else
-		self.base_tint = (data.unit_type == config.UNIT_ARCHER) and config.COLOR_PLAYER_ARCHER or config.COLOR_PLAYER_MELEE
+		self.base_tint = config.get_unit_color(self.team, self.unit_type)
 	end
+	local body_anim = skins.get_sprite(self.unit_type, data.skin)
 
 	-- Tier identity: ring + badge color, number on the badge
 	self.ring_tint = config.get_tier_color(self.tier)
@@ -197,13 +260,12 @@ local function setup_visuals(self, data)
 	set_badge_visible(self, true)
 	self.has_buff = false
 	msg.post("#buff_ring", "disable")
-	msg.post("#crown", self.is_boss and "enable" or "disable")
 
-	local count = data.unit_count or config.get_unit_count(self.tier)
-	local offsets = config.get_formation_offsets(count)
-	local scale = config.get_warrior_scale(count) * (self.is_boss and 1.2 or 1.0)
+	local count = data.unit_count or config.get_unit_count(self.tier, self.unit_type, self.is_boss)
+	local offsets = self.is_boss and config.get_boss_offsets() or config.get_formation_offsets(count)
+	local scale = self.is_boss and config.BOSS_ESCORT_SCALE or config.get_unit_scale(self.unit_type, count)
 	-- Very high tiers grow slightly once the crowd size is capped
-	if self.tier > #config.UNIT_COUNTS then
+	if self.tier > #config.UNIT_COUNTS and not self.is_boss then
 		scale = scale * math.min(1.3, 1 + (self.tier - #config.UNIT_COUNTS) * 0.02)
 	end
 	self.warrior_scale = vmath.vector3(scale, scale, 1)
@@ -213,38 +275,34 @@ local function setup_visuals(self, data)
 	local flip = is_enemy and -1 or 1
 
 	local factory_url = (data.unit_type == config.UNIT_ARCHER) and "#archer_factory" or "#melee_factory"
-	local is_melee = (data.unit_type ~= config.UNIT_ARCHER)
+	local weapon_type = UNIT_WEAPON[self.unit_type]
+	local weapon = weapon_type and WEAPONS[weapon_type]
+	local weapon_anim = weapon and hash(config.get_weapon_skin(self.unit_type, self.tier))
+	local weapon_tint = (weapon_type == "shield") and self.ring_tint or WHITE
+	local lift = (self.unit_type == config.UNIT_FLYER) and 0.3 or 0 -- flyers are drawn above the crowd
 	local my_id = go.get_id()
 	local base_q = vmath.quat_rotation_z(self.base_rot)
-	local sword_rest_q = vmath.quat_rotation_z(SWORD_REST_ANGLE * math.pi / 180)
-	local bow_rest_q = vmath.quat()
 	for i = 1, #offsets do
 		local o = offsets[i]
-		local off = vmath.vector3(o.x, o.y * flip, o.z)
-		local w_id = factory.create(factory_url, nil, nil, nil, self.warrior_scale)
+		local off = vmath.vector3(o.x, o.y * flip, o.z + lift)
+		local giant = self.is_boss and i == 1
+		local w_scale = giant and vmath.vector3(config.BOSS_GIANT_SCALE, config.BOSS_GIANT_SCALE, 1) or self.warrior_scale
+		local w_id = factory.create(factory_url, nil, nil, nil, w_scale)
 		go.set_parent(w_id, my_id, false)
-		go.set_rotation(base_q, w_id)
-		local w_url = sprite_url(w_id)
-		if self.is_boss and self.boss_variant and is_melee then
-			sprite.play_flipbook(w_url, "unit_boss_" .. self.boss_variant)
-		end
-		local weapon_id, weapon_url, weapon_type
-		if is_melee then
-			weapon_type = "sword"
-			weapon_id = factory.create("#sword_factory")
+		go.set_rotation(giant and vmath.quat_rotation_z(layout.get_upright_rotation()) or base_q, w_id)
+		sprite.play_flipbook(sprite_url(w_id), hash(giant and "unit_boss_" .. self.boss_variant or body_anim))
+		local weapon_id, weapon_url, rest_pos, weapon_scale
+		if weapon and not giant then -- the giant fights with its fists and the slam
+			rest_pos = weapon.pos
+			weapon_scale = vmath.vector3(weapon.scale, weapon.scale, 1)
+			weapon_id = factory.create(weapon.factory)
 			go.set_parent(weapon_id, w_id, false)
-			go.set_position(SWORD_REST_POS, weapon_id)
-			go.set_rotation(sword_rest_q, weapon_id)
+			go.set_position(rest_pos, weapon_id)
+			go.set_rotation(vmath.quat_rotation_z(weapon.angle / DEG), weapon_id)
+			go.set_scale(weapon_scale, weapon_id)
 			weapon_url = sprite_url(weapon_id)
-			sprite.play_flipbook(weapon_url, config.get_weapon_skin(config.UNIT_MELEE, self.tier))
-		else
-			weapon_type = "bow"
-			weapon_id = factory.create("#bow_factory")
-			go.set_parent(weapon_id, w_id, false)
-			go.set_position(BOW_REST_POS, weapon_id)
-			go.set_rotation(bow_rest_q, weapon_id)
-			weapon_url = sprite_url(weapon_id)
-			sprite.play_flipbook(weapon_url, config.get_weapon_skin(config.UNIT_ARCHER, self.tier))
+			sprite.play_flipbook(weapon_url, weapon_anim)
+			go.set(weapon_url, "tint", weapon_tint)
 		end
 		local w = {
 			id = w_id,
@@ -252,6 +310,13 @@ local function setup_visuals(self, data)
 			weapon_id = weapon_id,
 			weapon_url = weapon_url,
 			weapon_type = weapon_type,
+			weapon_scale = weapon_scale,
+			weapon_tint = weapon_tint,
+			rest_pos = rest_pos,
+			rest_angle = weapon and weapon.angle,
+			giant = giant,
+			scale = w_scale,
+			tint = (self.is_boss and not giant) and config.COLOR_ENEMY_MELEE or self.base_tint,
 			base_offset = off,
 			phase = math.random() * math.pi * 2,
 			speed = 2.0 + math.random() * 1.5,
@@ -261,7 +326,7 @@ local function setup_visuals(self, data)
 			busy_until = 0,
 			weapon_busy_until = 0,
 		}
-		go.set(w.url, "tint", self.base_tint)
+		go.set(w.url, "tint", w.tint)
 		-- Juicy entrance: merge bursts out of the center, a fresh squad pops in one by one
 		local delay = math.min(0.35, (i - 1) * 0.018)
 		if data.is_merge then
@@ -270,15 +335,15 @@ local function setup_visuals(self, data)
 		else
 			go.set_position(off, w_id)
 			go.set_scale(vmath.vector3(0.01, 0.01, 1), w_id)
-			go.animate(w_id, "scale", go.PLAYBACK_ONCE_FORWARD, self.warrior_scale, go.EASING_OUTBACK, 0.24, delay)
+			go.animate(w_id, "scale", go.PLAYBACK_ONCE_FORWARD, w_scale, go.EASING_OUTBACK, 0.24, delay)
 		end
 		if weapon_id then
-			if is_melee then
+			if weapon_type == "sword" then
 				go.set(weapon_id, "euler.z", -75)
-				go.animate(weapon_id, "euler.z", go.PLAYBACK_ONCE_FORWARD, SWORD_REST_ANGLE, go.EASING_OUTBACK, 0.26, delay)
+				go.animate(weapon_id, "euler.z", go.PLAYBACK_ONCE_FORWARD, w.rest_angle, go.EASING_OUTBACK, 0.26, delay)
 			else
 				go.set_position(vmath.vector3(0, 0, 0.02), weapon_id)
-				go.animate(weapon_id, "position", go.PLAYBACK_ONCE_FORWARD, BOW_REST_POS, go.EASING_OUTBACK, 0.26, delay)
+				go.animate(weapon_id, "position", go.PLAYBACK_ONCE_FORWARD, rest_pos, go.EASING_OUTBACK, 0.26, delay)
 			end
 		end
 		w.busy_until = self.time + delay + 0.34
@@ -357,27 +422,27 @@ local function revive_warrior(self, w, delay)
 	go.cancel_animations(w.id, "scale")
 	go.cancel_animations(w.url, "tint")
 	msg.post(w.id, "enable")
-	go.set(w.url, "tint", self.base_tint)
+	go.set(w.url, "tint", w.tint)
 	go.set_position(w.base_offset, w.id)
 	go.set_rotation(vmath.quat_rotation_z(self.base_rot), w.id)
 	go.set_scale(vmath.vector3(0.01, 0.01, 1), w.id)
-	go.animate(w.id, "scale", go.PLAYBACK_ONCE_FORWARD, self.warrior_scale, go.EASING_OUTBACK, 0.25, delay)
+	go.animate(w.id, "scale", go.PLAYBACK_ONCE_FORWARD, w.scale, go.EASING_OUTBACK, 0.25, delay)
 	if w.weapon_id and go.exists(w.weapon_id) then
 		msg.post(w.weapon_id, "enable")
 		go.cancel_animations(w.weapon_id, "position")
 		go.cancel_animations(w.weapon_id, "euler.z")
 		go.cancel_animations(w.weapon_id, "scale")
 		go.cancel_animations(w.weapon_url, "tint")
-		go.set(w.weapon_url, "tint", WHITE)
-		go.set_scale(vmath.vector3(1, 1, 1), w.weapon_id)
+		go.set(w.weapon_url, "tint", w.weapon_tint)
+		go.set_scale(w.weapon_scale, w.weapon_id)
 		if w.weapon_type == "sword" then
-			go.set_position(SWORD_REST_POS, w.weapon_id)
+			go.set_position(w.rest_pos, w.weapon_id)
 			go.set(w.weapon_id, "euler.z", -75)
-			go.animate(w.weapon_id, "euler.z", go.PLAYBACK_ONCE_FORWARD, SWORD_REST_ANGLE, go.EASING_OUTBACK, 0.25, delay)
+			go.animate(w.weapon_id, "euler.z", go.PLAYBACK_ONCE_FORWARD, w.rest_angle, go.EASING_OUTBACK, 0.25, delay)
 		else
 			go.set_position(vmath.vector3(0, 0, 0.02), w.weapon_id)
 			go.set(w.weapon_id, "euler.z", 0)
-			go.animate(w.weapon_id, "position", go.PLAYBACK_ONCE_FORWARD, BOW_REST_POS, go.EASING_OUTBACK, 0.25, delay)
+			go.animate(w.weapon_id, "position", go.PLAYBACK_ONCE_FORWARD, w.rest_pos, go.EASING_OUTBACK, 0.25, delay)
 		end
 	end
 	w.busy_until = self.time + delay + 0.27
@@ -408,26 +473,21 @@ local function replenish_all(self, data)
 			go.cancel_animations(w.id, "position")
 			go.cancel_animations(w.id, "euler.z")
 			go.cancel_animations(w.id, "scale")
-			go.set(w.url, "tint", self.base_tint)
-			go.set_scale(self.warrior_scale, w.id)
+			go.set(w.url, "tint", w.tint)
+			go.set_scale(w.scale, w.id)
 			if w.weapon_id and go.exists(w.weapon_id) then
 				go.cancel_animations(w.weapon_id, "position")
 				go.cancel_animations(w.weapon_id, "euler.z")
 				go.cancel_animations(w.weapon_id, "scale")
 				go.cancel_animations(w.weapon_url, "tint")
-				go.set(w.weapon_url, "tint", WHITE)
-				go.set_scale(vmath.vector3(1, 1, 1), w.weapon_id)
-				if w.weapon_type == "sword" then
-					go.set_position(SWORD_REST_POS, w.weapon_id)
-					go.set(w.weapon_id, "euler.z", SWORD_REST_ANGLE)
-				else
-					go.set_position(BOW_REST_POS, w.weapon_id)
-					go.set(w.weapon_id, "euler.z", BOW_REST_ANGLE)
-				end
+				go.set(w.weapon_url, "tint", w.weapon_tint)
+				go.set_scale(w.weapon_scale, w.weapon_id)
+				go.set_position(w.rest_pos, w.weapon_id)
+				go.set(w.weapon_id, "euler.z", w.rest_angle)
 			end
 			-- shortest way back to the base heading
 			local cur = go.get(w.id, "euler.z")
-			local back = cur + angle_delta(cur / DEG, self.base_rot) * DEG
+			local back = cur + angle_delta(cur / DEG, w.giant and layout.get_upright_rotation() or self.base_rot) * DEG
 			go.set(w.id, "euler.z", cur)
 			go.animate(w.id, "position", go.PLAYBACK_ONCE_FORWARD, w.base_offset, go.EASING_OUTBACK, 0.3, delay)
 			go.animate(w.id, "euler.z", go.PLAYBACK_ONCE_FORWARD, back, go.EASING_OUTQUAD, 0.25, delay)
@@ -438,6 +498,7 @@ local function replenish_all(self, data)
 	end
 	self.alive_count = #self.warriors
 	self.in_battle = false
+	clear_boss_bar(self)
 	position_badge(self)
 	set_badge_visible(self, true)
 	self.has_buff = false
@@ -457,8 +518,11 @@ local function update_combat_visuals(self, data)
 		self.face_target = data.face
 	end
 
+	if data.hp and self.boss_bar then update_boss_bar(self, data.hp) end
+
 	if not self.in_battle then
 		self.in_battle = true
+		if self.is_boss then create_boss_bar(self) end
 		set_badge_visible(self, false)
 		local r = self.ring_tint
 		go.set("#base_ring", "tint", vmath.vector4(r.x, r.y, r.z, 0.45))
@@ -481,9 +545,7 @@ local function play_attack(self, target_pos)
 	local dist = math.sqrt(dx * dx + dy * dy)
 	if dist <= 0.1 then return end
 	dx, dy = dx / dist, dy / dist
-	local archer = (self.unit_type == config.UNIT_ARCHER)
-	local ws = self.warrior_scale
-	local stretch = vmath.vector3(ws.x * 0.82, ws.y * 1.28, 1)
+	local archer = (self.unit_type == config.UNIT_ARCHER) or (self.unit_type == config.UNIT_SIEGE) -- recoil, not a lunge
 
 	local n = 0
 	local weapon_count = 0
@@ -500,6 +562,9 @@ local function play_attack(self, target_pos)
 						local swing_type = (weapon_count % 3) + 1
 						play_sword_swing(w, s_delay, swing_type)
 						w.weapon_busy_until = self.time + s_delay + 0.28
+					elseif w.weapon_type == "shield" then
+						play_shield_bash(w, s_delay)
+						w.weapon_busy_until = self.time + s_delay + 0.26
 					else
 						play_bow_shoot(w, s_delay)
 						w.weapon_busy_until = self.time + s_delay + 0.30
@@ -511,6 +576,8 @@ local function play_attack(self, target_pos)
 			if self.time >= w.busy_until and math.random() < (archer and 0.35 or 0.6) then
 				n = n + 1
 				local p = go.get_position(w.id)
+				local ws = w.scale
+				local stretch = vmath.vector3(ws.x * 0.82, ws.y * 1.28, 1)
 				local lunge = archer and -2.5 or (5 + math.random() * 5)
 				local to = vmath.vector3(p.x + dx * lunge, p.y + dy * lunge, p.z)
 				local delay = (i % 4) * 0.03
@@ -533,7 +600,7 @@ local function cheer(self)
 			local delay = math.random() * 0.25
 			go.cancel_animations(w.id, "position")
 			go.animate(w.id, "position.y", go.PLAYBACK_ONCE_PINGPONG, p.y + 6 + math.random() * 4, go.EASING_OUTQUAD, 0.22, delay)
-			go.animate(w.id, "scale", go.PLAYBACK_ONCE_PINGPONG, vmath.vector3(self.warrior_scale.x * 0.85, self.warrior_scale.y * 1.2, 1), go.EASING_OUTQUAD, 0.22, delay)
+			go.animate(w.id, "scale", go.PLAYBACK_ONCE_PINGPONG, vmath.vector3(w.scale.x * 0.85, w.scale.y * 1.2, 1), go.EASING_OUTQUAD, 0.22, delay)
 			if w.weapon_id and go.exists(w.weapon_id) then
 				go.cancel_animations(w.weapon_id, "position")
 				go.cancel_animations(w.weapon_id, "euler.z")
@@ -610,11 +677,11 @@ function init(self)
 	self.face_target = 0
 	set_turn(self, 0)
 	msg.post("#buff_ring", "disable")
-	msg.post("#crown", "disable")
 end
 
 function final(self)
 	clear_badge(self)
+	clear_boss_bar(self)
 	clear_warriors(self)
 end
 
@@ -628,9 +695,9 @@ function update(self, dt)
 			for i = 1, #self.warriors do
 				local w = self.warriors[i]
 				if w.alive then
-					go.set(w.url, "tint", self.base_tint)
+					go.set(w.url, "tint", w.tint)
 					if w.weapon_url and go.exists(w.weapon_id) then
-						go.set(w.weapon_url, "tint", WHITE)
+						go.set(w.weapon_url, "tint", w.weapon_tint)
 					end
 				end
 			end
@@ -645,6 +712,7 @@ function update(self, dt)
 
 	local fwd = (self.team == config.TEAM_PLAYER) and 1 or -1
 	local t = self.time
+	local flying = (self.unit_type == config.UNIT_FLYER)
 	for i = 1, #self.warriors do
 		local w = self.warriors[i]
 		if w.alive and t >= w.busy_until then
@@ -660,10 +728,15 @@ function update(self, dt)
 				lx = b.x + math.cos(t * w.speed * 0.8 + w.phase) * 0.4
 				ly = b.y + math.sin(t * w.speed + w.phase) * 0.7
 			end
+			if flying then -- beating wings
+				go.set_scale(vmath.vector3(w.scale.x * (0.78 + 0.3 * math.abs(math.sin(t * 9 + w.phase))), w.scale.y, 1), w.id)
+			end
 			local x, y = turned(self, lx, ly)
 			go.set_position(vmath.vector3(x, y, b.z), w.id)
 			-- rotation is only pushed when it changes (marching waddle or turning)
-			if wobble or w.rot ~= self.face then
+			if w.giant then -- a big face has to stay readable, so the giant never turns
+				go.set_rotation(vmath.quat_rotation_z(layout.get_upright_rotation() + (wobble or 0) * 0.6), w.id)
+			elseif wobble or w.rot ~= self.face then
 				go.set_rotation(vmath.quat_rotation_z(self.face + (wobble or 0)), w.id)
 				w.rot = (not wobble) and self.face or nil
 			end
@@ -707,5 +780,6 @@ function on_message(self, message_id, message, sender)
 		set_buff(self, message.buff, message.on)
 	elseif message_id == hash("layout") then
 		position_badge(self)
+		update_boss_bar(self)
 	end
 end

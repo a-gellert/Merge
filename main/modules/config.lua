@@ -25,6 +25,13 @@ M.TEAM_ENEMY = "enemy"
 -- Unit types
 M.UNIT_MELEE = "melee"
 M.UNIT_ARCHER = "archer"
+M.UNIT_GUARD = "guard" -- shieldbearer: soaks damage, halves arrows and shells
+-- Enemy-only squads, each one asks for a different answer (see MATCHUPS)
+M.UNIT_FLYER = "flyer" -- flies over the front line and dives at the rear row
+M.UNIT_SIEGE = "siege" -- long-range mortar, shells splash into neighbours
+
+M.PLAYER_UNITS = { M.UNIT_MELEE, M.UNIT_ARCHER, M.UNIT_GUARD }
+M.GUARD_UNLOCK_LEVEL = 6 -- right after the first mini-boss
 
 -- Battle phases
 M.PHASE_PREP = "PREPARATION"
@@ -44,6 +51,12 @@ M.MAX_TIER = 60
 -- Warriors per squad by tier. Each count has its own readable formation shape:
 -- 3 triangle, 5 dice, 7 hex-flower, 9+ phalanx blocks: a crowd from the very first squad.
 M.UNIT_COUNTS = { 3, 5, 7, 9, 12, 16, 20, 25, 30, 36, 42 }
+-- Special squads are fewer but bigger, so their silhouette reads at a glance
+M.SPECIAL_COUNTS = {
+	[M.UNIT_FLYER] = { 3, 3, 5, 5, 7, 7, 9, 9, 12, 12, 16 },
+	[M.UNIT_SIEGE] = { 1, 1, 1, 3, 3, 3, 3, 5, 5, 5, 7 },
+}
+M.BOSS_ESCORTS = 6 -- a boss squad is one giant plus a ring of small escorts
 
 -- Base squad stats at Tier 1 (squad totals, split between warriors)
 M.UNIT_STATS = {
@@ -61,8 +74,75 @@ M.UNIT_STATS = {
 		attack_range = 175,
 		speed = 62,
 		miss_radius = 10,
-	}
+	},
+	[M.UNIT_GUARD] = {
+		hp = 185,
+		damage = 4.8,
+		attack_interval = 0.8,
+		attack_range = 30,
+		speed = 74,
+	},
+	[M.UNIT_FLYER] = {
+		hp = 72,
+		damage = 7.2,
+		attack_interval = 0.7,
+		attack_range = 30,
+		speed = 105,
+	},
+	[M.UNIT_SIEGE] = {
+		hp = 62,
+		damage = 14,
+		attack_interval = 2.6,
+		attack_range = 330,
+		speed = 26,
+	},
 }
+
+-- Damage multipliers attacker -> defender. Everything not listed is 1.
+M.MATCHUPS = {
+	[M.UNIT_ARCHER] = { [M.UNIT_FLYER] = 2.0, [M.UNIT_GUARD] = 0.65 },
+	[M.UNIT_MELEE] = { [M.UNIT_FLYER] = 0.5, [M.UNIT_SIEGE] = 1.5 },
+	[M.UNIT_GUARD] = { [M.UNIT_FLYER] = 0.8 },
+	[M.UNIT_SIEGE] = { [M.UNIT_GUARD] = 0.5 },
+}
+
+function M.get_matchup(attacker, defender)
+	local row = M.MATCHUPS[attacker]
+	return row and row[defender] or 1
+end
+
+function M.is_frontline(unit_type)
+	return unit_type == M.UNIT_MELEE or unit_type == M.UNIT_GUARD
+end
+
+-- Roles of the player's rows: archers shoot farther from the back row, melee
+-- and shieldbearers take less damage when they start in the front row.
+M.ROW_BACK = 1
+M.ROW_FRONT = 4
+M.BACK_ROW_RANGE = 1.35
+M.FRONT_ROW_ARMOR = 0.85
+M.ROW_ROLE_POWER = 1.08 -- how the power counter rewards a squad in its row
+
+function M.has_row_role(unit_type, row)
+	if unit_type == M.UNIT_ARCHER then return row == M.ROW_BACK end
+	return M.is_frontline(unit_type) and row == M.ROW_FRONT
+end
+
+-- Mortar shells
+M.SHELL_SPEED = 190
+M.SHELL_SPLASH_RADIUS = 60 -- reaches the neighbour cell (56), not the diagonal one (79)
+M.SHELL_SPLASH_MULT = 0.5
+
+-- Boss slam: the boss stops, a red circle grows, then everyone inside is hit.
+-- Fast taps during the wind-up break it and stun the boss.
+M.SLAM_FIRST = 3.0       -- seconds of fighting before the first slam
+M.SLAM_COOLDOWN = 5.5
+M.SLAM_WINDUP = 1.5
+M.SLAM_RADIUS = 76
+M.SLAM_DAMAGE_TIME = 1.1 -- damage = this many seconds of the boss's own DPS
+M.BOSS_DAMAGE = 0.7      -- the slam is part of the boss's budget, so its swings are weaker
+M.SLAM_BREAK_TAPS = 6
+M.SLAM_STUN = 1.2
 
 -- Economy
 M.START_COINS = 30
@@ -94,9 +174,13 @@ M.ARENA_MAX_Y = 550
 M.COLOR_OUTLINE = vmath.vector4(0.09, 0.10, 0.16, 1.0)
 M.COLOR_PLAYER_MELEE = vmath.vector4(0.22, 0.62, 1.0, 1.0)  -- Azure
 M.COLOR_PLAYER_ARCHER = vmath.vector4(0.20, 0.88, 0.62, 1.0) -- Mint
+M.COLOR_PLAYER_GUARD = vmath.vector4(0.52, 0.50, 1.0, 1.0) -- Indigo
 M.COLOR_PLAYER_ARROW = vmath.vector4(0.75, 0.95, 1.0, 1.0)
 M.COLOR_ENEMY_MELEE = vmath.vector4(1.0, 0.30, 0.32, 1.0)   -- Candy red
 M.COLOR_ENEMY_ARCHER = vmath.vector4(1.0, 0.62, 0.18, 1.0)  -- Sunset orange
+M.COLOR_ENEMY_GUARD = vmath.vector4(0.88, 0.24, 0.46, 1.0)  -- Raspberry
+M.COLOR_ENEMY_FLYER = vmath.vector4(0.84, 0.36, 0.92, 1.0)  -- Bat violet
+M.COLOR_ENEMY_SIEGE = vmath.vector4(0.80, 0.42, 0.28, 1.0)  -- Rusty iron
 M.COLOR_ENEMY_ARROW = vmath.vector4(1.0, 0.85, 0.65, 1.0)
 
 -- Distinct boss tints per boss variant (stay clearly in the enemy red/crimson/violet range)
@@ -132,26 +216,34 @@ M.TIER_RING_COLORS = {
 M.COLOR_CELL_PLAYER = vmath.vector4(0.10, 0.30, 0.22, 0.30)
 M.COLOR_CELL_ENEMY = vmath.vector4(0.30, 0.16, 0.12, 0.28)
 M.COLOR_CELL_MERGE = vmath.vector4(1.0, 0.85, 0.20, 0.95)
+-- The two role rows of the player field are tinted so the roles are visible
+M.COLOR_CELL_BACK = vmath.vector4(0.04, 0.42, 0.30, 0.52)
+M.COLOR_CELL_FRONT = vmath.vector4(0.08, 0.26, 0.58, 0.46)
+M.COLOR_CELL_ROLE_HINT = vmath.vector4(1.0, 0.95, 0.55, 0.85)
 
--- Arena tint per chapter (cheap novelty every 10 levels)
--- Kept subtle: the arena art is already dark on top, strong tints turn the grass grey
-M.CHAPTER_TINTS = {
-	vmath.vector4(1.00, 1.00, 1.00, 1), -- meadow
-	vmath.vector4(1.03, 0.98, 0.88, 1), -- desert
-	vmath.vector4(0.92, 0.97, 1.04, 1), -- frost
-	vmath.vector4(0.92, 0.88, 0.98, 1), -- dusk
-	vmath.vector4(1.04, 0.90, 0.85, 1), -- volcano
-	vmath.vector4(0.88, 1.00, 0.93, 1), -- jungle
+local TEAM_COLORS = {
+	[M.TEAM_PLAYER] = {
+		[M.UNIT_MELEE] = M.COLOR_PLAYER_MELEE,
+		[M.UNIT_ARCHER] = M.COLOR_PLAYER_ARCHER,
+		[M.UNIT_GUARD] = M.COLOR_PLAYER_GUARD,
+	},
+	[M.TEAM_ENEMY] = {
+		[M.UNIT_MELEE] = M.COLOR_ENEMY_MELEE,
+		[M.UNIT_ARCHER] = M.COLOR_ENEMY_ARCHER,
+		[M.UNIT_GUARD] = M.COLOR_ENEMY_GUARD,
+		[M.UNIT_FLYER] = M.COLOR_ENEMY_FLYER,
+		[M.UNIT_SIEGE] = M.COLOR_ENEMY_SIEGE,
+	},
 }
+
+function M.get_unit_color(team, unit_type)
+	local t = TEAM_COLORS[team] or TEAM_COLORS[M.TEAM_PLAYER]
+	return t[unit_type] or t[M.UNIT_MELEE]
+end
 
 function M.get_tier_color(tier)
 	local n = #M.TIER_RING_COLORS
 	return M.TIER_RING_COLORS[((tier - 1) % n) + 1]
-end
-
-function M.get_chapter_tint(chapter)
-	local n = #M.CHAPTER_TINTS
-	return M.CHAPTER_TINTS[((chapter - 1) % n) + 1]
 end
 
 M.WEAPON_SKIN_COUNT = 16
@@ -162,6 +254,8 @@ function M.get_weapon_skin(unit_type, tier)
 	local t = ((math.max(1, math.floor(tier or 1)) - 1) % M.WEAPON_SKIN_COUNT) + 1
 	if unit_type == M.UNIT_ARCHER then
 		return "unit_bow_" .. t
+	elseif unit_type == M.UNIT_GUARD then
+		return "unit_shield" -- tinted with the tier color instead of a skin per tier
 	else
 		return "unit_sword_" .. t
 	end
@@ -171,9 +265,10 @@ function M.get_weapon_icon(unit_type, tier)
 	return M.get_weapon_skin(unit_type, tier)
 end
 
-function M.get_unit_count(tier)
-	local idx = math.max(1, math.min(tier, #M.UNIT_COUNTS))
-	return M.UNIT_COUNTS[idx]
+function M.get_unit_count(tier, unit_type, is_boss)
+	if is_boss then return 1 + M.BOSS_ESCORTS end
+	local counts = M.SPECIAL_COUNTS[unit_type] or M.UNIT_COUNTS
+	return counts[math.max(1, math.min(tier, #counts))]
 end
 
 -- Value of a squad in Tier-1 units (two of tier t merge into one of t+1)
@@ -185,15 +280,15 @@ function M.get_tier_mult(tier)
 	return M.TIER_GROWTH ^ (tier - 1)
 end
 
-function M.get_squad_stats(unit_type, tier)
+function M.get_squad_stats(unit_type, tier, is_boss)
 	local base = M.UNIT_STATS[unit_type] or M.UNIT_STATS[M.UNIT_MELEE]
-	local count = M.get_unit_count(tier)
+	local count = M.get_unit_count(tier, unit_type, is_boss)
 	local mult = M.get_tier_mult(tier)
 	return {
 		max_hp = base.hp * mult,
-		damage = base.damage * mult,
+		damage = base.damage * mult * (is_boss and M.BOSS_DAMAGE or 1),
 		attack_interval = base.attack_interval,
-		attack_range = base.attack_range,
+		attack_range = base.attack_range + (is_boss and 12 or 0),
 		speed = base.speed,
 		miss_radius = base.miss_radius or 0,
 		unit_count = count,
@@ -208,6 +303,14 @@ function M.get_squad_power(unit_type, tier)
 end
 
 -- Visual scale of one warrior sprite for a squad of `count`
+local SPECIAL_SCALE = { [M.UNIT_FLYER] = 1.35, [M.UNIT_SIEGE] = 1.55, [M.UNIT_GUARD] = 1.05 }
+M.BOSS_GIANT_SCALE = 1.0
+M.BOSS_ESCORT_SCALE = 0.34
+
+function M.get_unit_scale(unit_type, count)
+	return M.get_warrior_scale(count) * (SPECIAL_SCALE[unit_type] or 1)
+end
+
 function M.get_warrior_scale(count)
 	if count <= 1 then return 0.62 end
 	if count <= 3 then return 0.5 end
@@ -230,6 +333,13 @@ local PHALANX = {
 	[9] = { 3, 3 }, [12] = { 4, 3 }, [16] = { 4, 4 }, [20] = { 5, 4 },
 	[25] = { 5, 5 }, [30] = { 6, 5 }, [36] = { 6, 6 }, [42] = { 7, 6 },
 }
+
+-- Boss squad: the giant is warrior #1 (falls last), escorts stand around it
+function M.get_boss_offsets()
+	local offsets = { vmath.vector3(0, 0, 0.08) }
+	add_ring(offsets, M.BOSS_ESCORTS, 29, math.pi / 6)
+	return offsets
+end
 
 -- Formation offsets; forward is +Y (enemy squads mirror Y).
 -- Front-most warriors come first so losses eat the back ranks last.

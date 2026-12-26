@@ -10,6 +10,9 @@ local storage = require("main.modules.storage")
 local cards = require("main.modules.cards")
 local projectiles = require("main.modules.projectiles")
 local talents = require("main.modules.talents")
+local biomes = require("main.modules.biomes")
+local skins = require("main.modules.skins")
+local daily = require("main.modules.daily")
 
 local M = {}
 
@@ -38,6 +41,13 @@ local hit_stop_timer = 0
 local last_result = nil
 local kill_coins_this_battle = 0
 local sell_zone_pos = vmath.vector3(config.TRASH_BIN_POS)
+
+local guard_gift_given = false -- first shieldbearer squad is free
+local tips_seen = {}           -- tip id -> times shown (saved)
+local pending_tips = {}        -- queue read by the HUD: { id, ... }
+local skin_offer = nil         -- skin id offered after a chapter boss
+local challenge_unit = nil     -- unit type sitting out the daily challenge battle
+local slam = nil               -- boss wind-up in progress: { squad, timer, taps }
 
 -- Optional rewarded "second wind": offered once per session, never in the
 -- first two minutes and never before the player has seen a real boss.
@@ -170,7 +180,8 @@ function M.get_next_tier_progress()
 		end
 	end
 	-- A merge needs two squads of the SAME unit type.
-	local have = math.max(counts[config.UNIT_MELEE] or 0, counts[config.UNIT_ARCHER] or 0)
+	local have = 0
+	for _, n in pairs(counts) do have = math.max(have, n) end
 	return best, math.min(2, have), 2
 end
 
@@ -198,9 +209,17 @@ function M.set_sell_zone_pos(pos)
 	if pos then sell_zone_pos = vmath.vector3(pos) end
 end
 
--- Enemy HP shrinks a bit after each loss on the same level (hidden pity, min 70%)
+-- Enemy HP shrinks a bit after each loss on the same level (hidden pity, min 70%).
+-- From the 5th loss in a row it goes on down to 45%, so no level is a hard wall.
 local function get_pity_mult()
-	return math.max(0.7, 1 - 0.1 * consecutive_losses)
+	local base = math.max(0.7, 1 - 0.1 * consecutive_losses)
+	return math.max(0.45, base - 0.08 * math.max(0, consecutive_losses - 4))
+end
+
+-- Talents and row roles count, so the number answers every good decision
+local function squad_power(sq)
+	local role = sq.team == config.TEAM_PLAYER and config.has_row_role(sq.unit_type, sq.row)
+	return sq.power * (role and config.ROW_ROLE_POWER or 1)
 end
 
 local function army_power(list, mult)
@@ -209,7 +228,7 @@ local function army_power(list, mult)
 		local sq = list[i]
 		if sq.is_alive then
 			local frac = (phase == config.PHASE_BATTLE) and (sq.hp / sq.max_hp) or 1
-			p = p + config.get_squad_power(sq.unit_type, sq.tier) * frac * (mult or 1)
+			p = p + squad_power(sq) * frac * (mult or 1)
 		end
 	end
 	return p
@@ -262,8 +281,14 @@ local function set_phase(new_phase)
 	end
 end
 
-local function build_sub_units(team, count, interval)
-	local offsets = config.get_formation_offsets(count)
+-- Shieldbearers are swordsmen for the talents, so there is no fifth talent to buy
+local function get_talent_mult(unit_type)
+	if unit_type == config.UNIT_ARCHER then return talents.get_archer_multiplier() end
+	return talents.get_melee_multiplier()
+end
+
+local function build_sub_units(team, count, interval, is_boss)
+	local offsets = is_boss and config.get_boss_offsets() or config.get_formation_offsets(count)
 	local flip = (team == config.TEAM_ENEMY) and -1 or 1
 	local subs = {}
 	for i = 1, count do
@@ -277,16 +302,9 @@ local function build_sub_units(team, count, interval)
 end
 
 local function apply_stats(sq)
-	local stats = config.get_squad_stats(sq.unit_type, sq.tier)
+	local stats = config.get_squad_stats(sq.unit_type, sq.tier, sq.is_boss)
 	local hp_mult = (sq.team == config.TEAM_ENEMY) and get_pity_mult() or 1
-	local t_mult = 1.0
-	if sq.team == config.TEAM_PLAYER then
-		if sq.unit_type == config.UNIT_MELEE then
-			t_mult = talents.get_melee_multiplier()
-		elseif sq.unit_type == config.UNIT_ARCHER then
-			t_mult = talents.get_archer_multiplier()
-		end
-	end
+	local t_mult = (sq.team == config.TEAM_PLAYER) and get_talent_mult(sq.unit_type) or 1
 	sq.max_hp = stats.max_hp * hp_mult * t_mult
 	sq.hp = sq.max_hp
 	sq.damage = stats.damage * t_mult
@@ -297,11 +315,12 @@ local function apply_stats(sq)
 	sq.unit_count = stats.unit_count
 	sq.alive_units = stats.unit_count
 	sq.per_unit_damage = sq.damage / math.max(1, stats.unit_count)
-	sq.sub_units = build_sub_units(sq.team, stats.unit_count, stats.attack_interval)
+	sq.sub_units = build_sub_units(sq.team, stats.unit_count, stats.attack_interval, sq.is_boss)
+	sq.armor = 1
 	sq.power = config.get_squad_power(sq.unit_type, sq.tier) * t_mult
 end
 
-local function create_squad_data(team, unit_type, tier, row, col)
+local function create_squad_data(team, unit_type, tier, row, col, boss_variant)
 	local home_pos = grid.get_cell_pos(team, row, col)
 	local squad = {
 		id = next_squad_id,
@@ -316,6 +335,8 @@ local function create_squad_data(team, unit_type, tier, row, col)
 		target = nil,
 		is_alive = true,
 		go_id = nil,
+		is_boss = boss_variant and true or nil,
+		boss_variant = boss_variant,
 	}
 	next_squad_id = next_squad_id + 1
 	apply_stats(squad)
@@ -354,7 +375,11 @@ local function remove_player_squad(squad)
 	end
 end
 
--- Melee fill the front rows first, archers the back rows; center columns first
+function M.is_unit_unlocked(unit_type)
+	return unit_type ~= config.UNIT_GUARD or max_level >= config.GUARD_UNLOCK_LEVEL
+end
+
+-- Melee and shieldbearers fill the front rows first, archers the back rows; center columns first
 local COL_ORDER = { 2, 3, 1, 4 }
 function M.find_spawn_cell(unit_type)
 	local r_from, r_to, r_step = 4, 1, -1
@@ -533,7 +558,13 @@ function M.apply_card(card_item, target)
 			view("play_effect", "merge", clone.home_pos, { tier = clone.tier })
 		end
 	elseif ctype == cards.CARD_MORPH then
-		target.unit_type = (target.unit_type == config.UNIT_MELEE) and config.UNIT_ARCHER or config.UNIT_MELEE
+		if target.unit_type == config.UNIT_MELEE then
+			target.unit_type = config.UNIT_ARCHER
+		elseif target.unit_type == config.UNIT_ARCHER and M.is_unit_unlocked(config.UNIT_GUARD) then
+			target.unit_type = config.UNIT_GUARD
+		else
+			target.unit_type = config.UNIT_MELEE
+		end
 		apply_stats(target)
 		target.is_merge = true
 		view("refresh_squad", target)
@@ -616,6 +647,11 @@ function M.save_game()
 		cards = cards_save,
 		crates = crates_save,
 		talents = talents.get_save_data(),
+		skins = skins.get_save_data(),
+		daily = daily.get_save_data(),
+		guard_gift = guard_gift_given,
+		tips_seen = tips_seen,
+		skin_offer = skin_offer,
 	})
 end
 
@@ -634,6 +670,12 @@ function M.load_game()
 	if data.talents then
 		talents.set_save_data(data.talents)
 	end
+	-- Saves made before v17 have none of these fields: the defaults are a fresh state
+	skins.set_save_data(data.skins)
+	daily.set_save_data(data.daily)
+	guard_gift_given = data.guard_gift and true or false
+	tips_seen = type(data.tips_seen) == "table" and data.tips_seen or {}
+	skin_offer = skins.get(data.skin_offer) and not skins.is_owned(data.skin_offer) and data.skin_offer or nil
 
 	current_level = tonumber(data.level) or 1
 	resume_after_victory = data.pending_victory and true or false
@@ -680,6 +722,36 @@ end
 -- =============================================================================
 -- LEVEL FLOW
 -- =============================================================================
+-- Short non-blocking tips. The HUD shows them one by one, each id a limited
+-- number of times per player.
+local function push_tip(id, max_times)
+	local seen = tonumber(tips_seen[id]) or 0
+	if seen >= (max_times or 1) then return end
+	tips_seen[id] = seen + 1
+	pending_tips[#pending_tips + 1] = id
+end
+
+function M.pop_tip()
+	return table.remove(pending_tips, 1)
+end
+
+local function push_level_tips(trait)
+	if current_level == 3 then push_tip("rows") end
+	if current_level == 5 then push_tip("slam", 2) end
+	if trait then push_tip(trait, 2) end
+end
+
+-- The first shieldbearers come for free, so the new unit is seen at once
+local function grant_guard_gift()
+	if guard_gift_given or not M.is_unit_unlocked(config.UNIT_GUARD) then return end
+	local r, c = M.find_spawn_cell(config.UNIT_GUARD)
+	if not r then return end
+	guard_gift_given = true
+	local sq = add_player_squad(config.UNIT_GUARD, math.max(1, economy.get_best_tier() - 2), r, c, true)
+	view("play_effect", "lucky", sq.home_pos, { tier = sq.tier })
+	push_tip("guard")
+end
+
 -- is_resume: continuing a saved session (no new loot, keeps per-level shop prices)
 function M.start_level(level_num, is_retry, is_resume)
 	-- A save made during the post-victory interstitial already points at the
@@ -697,6 +769,9 @@ function M.start_level(level_num, is_retry, is_resume)
 	revive_offer = nil
 	time_scale = 1
 	hit_stop_timer = 0
+	slam = nil
+	challenge_unit = nil
+	pending_tips = {}
 	projectiles.clear()
 	if current_level == 1 and not is_retry and not is_resume then
 		revive_offered, revive_used = false, false
@@ -743,6 +818,8 @@ function M.start_level(level_num, is_retry, is_resume)
 		end
 	end
 
+	grant_guard_gift()
+
 	-- Loot: crate earned last level, or pity crate after repeated losses
 	if is_resume then
 		-- nothing: crates and cards were restored from the save
@@ -763,9 +840,7 @@ function M.start_level(level_num, is_retry, is_resume)
 		total_power = total_power + config.get_squad_power(e.unit_type, e.tier)
 	end
 	for _, e in ipairs(level_data.enemies) do
-		local sq = create_squad_data(config.TEAM_ENEMY, e.unit_type, e.tier, e.row, e.col)
-		sq.is_boss = e.is_boss
-		sq.boss_variant = e.boss_variant
+		local sq = create_squad_data(config.TEAM_ENEMY, e.unit_type, e.tier, e.row, e.col, e.is_boss and e.boss_variant)
 		sq.coin_value = income * KILL_SHARE * sq.power / math.max(1, total_power)
 		table.insert(enemy_squads, sq)
 		grid.set_enemy_squad(e.row, e.col, sq)
@@ -773,6 +848,8 @@ function M.start_level(level_num, is_retry, is_resume)
 	end
 
 	tutorial.init_for_level(current_level)
+	push_level_tips(level_data.trait)
+	if daily.refresh() then poki.measure("daily", "day", tostring(daily.get_streak())) end
 	poki.measure("level", tostring(current_level), "start")
 
 	view("level_changed", current_level)
@@ -808,7 +885,7 @@ function M.grant_free_squad(tier, unit_type)
 	if not unit_type then
 		local melee, archer = 0, 0
 		for _, sq in ipairs(player_squads) do
-			if sq.unit_type == config.UNIT_MELEE then melee = melee + 1 else archer = archer + 1 end
+			if sq.unit_type == config.UNIT_ARCHER then archer = archer + 1 else melee = melee + 1 end
 		end
 		unit_type = (archer * 1.5 < melee) and config.UNIT_ARCHER or config.UNIT_MELEE
 	end
@@ -834,11 +911,187 @@ function M.grant_free_squad(tier, unit_type)
 end
 
 -- =============================================================================
+-- DAILY GOALS & SKINS
+-- =============================================================================
+-- Reload every squad sprite after the skin changed
+local function refresh_skins()
+	for i = 1, #player_squads do
+		if player_squads[i].is_alive then view("refresh_squad", player_squads[i]) end
+	end
+	M.save_game()
+end
+
+function M.equip_skin(id)
+	if phase ~= config.PHASE_PREP or not skins.equip(id) then return false end
+	refresh_skins()
+	return true
+end
+
+-- A new skin is worn at once
+function M.unlock_skin(id)
+	if not skins.unlock(id) then return false end
+	if skin_offer == id then skin_offer = nil end
+	skins.equip(id)
+	poki.measure("skin", id, "unlock")
+	refresh_skins()
+	return true
+end
+
+-- One rewarded view towards a wardrobe skin
+function M.add_skin_ad(id)
+	if skins.add_ad(id) then
+		if skin_offer == id then skin_offer = nil end
+		skins.equip(id)
+		poki.measure("skin", id, "unlock")
+		refresh_skins()
+		return true
+	end
+	M.save_game()
+	return false
+end
+
+function M.get_skin_offer() return skin_offer end
+
+function M.dismiss_skin_offer()
+	skin_offer = nil
+	M.save_game()
+end
+
+local function drop_golden_crate()
+	local r, c = grid.find_first_empty_player_cell()
+	if r then
+		M.spawn_drop_crate(r, c, cards.CARD_UPGRADE, true)
+	else
+		economy.add_coins(levels.get_income(current_level), vmath.vector3(200, 322, 0))
+	end
+end
+
+-- Returns the reward kind ("coins", "crate", "skin") and the skin id
+function M.claim_login()
+	if phase ~= config.PHASE_PREP then return nil end
+	local kind, streak_day = daily.claim_login()
+	if not kind then return nil end
+	local skin_id = kind == "skin" and skins.get_streak_skin(streak_day) or nil
+	if skin_id and skins.is_owned(skin_id) then kind, skin_id = "crate", nil end
+	if skin_id then
+		M.unlock_skin(skin_id)
+	elseif kind == "crate" then
+		drop_golden_crate()
+	else
+		economy.add_coins(levels.get_income(current_level) * 0.6, vmath.vector3(200, 322, 0))
+	end
+	poki.measure("daily", "login", tostring(streak_day))
+	M.save_game()
+	return kind, skin_id
+end
+
+function M.claim_challenge()
+	if phase ~= config.PHASE_PREP or not daily.claim_challenge() then return false end
+	drop_golden_crate()
+	M.save_game()
+	return true
+end
+
+-- The daily challenge is the current level with one unit type on the bench.
+-- The enemy shrinks by the same share, so nobody has to sell an army for it.
+function M.can_start_challenge()
+	if phase ~= config.PHASE_PREP or not tutorial.is_completed() then return false end
+	local banned = daily.get_banned_unit()
+	for i = 1, #player_squads do
+		if player_squads[i].unit_type ~= banned then return true end
+	end
+	return false
+end
+
+function M.get_challenge_unit() return challenge_unit end
+
+function M.start_challenge()
+	if daily.is_challenge_done() or not M.can_start_challenge() then return false end
+	challenge_unit = daily.get_banned_unit()
+	local total, fielded = 0, 0
+	for i = 1, #player_squads do
+		local sq = player_squads[i]
+		total = total + sq.power
+		if sq.unit_type ~= challenge_unit then fielded = fielded + sq.power end
+	end
+	local share = math.max(0.15, fielded / math.max(1, total) * 0.9)
+	for i = 1, #enemy_squads do
+		local sq = enemy_squads[i]
+		sq.max_hp = sq.max_hp * share
+		sq.hp = sq.max_hp
+		sq.damage = sq.damage * share
+		sq.per_unit_damage = sq.per_unit_damage * share
+	end
+	if not M.start_battle() then
+		challenge_unit = nil
+		return false
+	end
+	-- start_level brings the benched squads back after the battle
+	for i = 1, #player_squads do
+		local sq = player_squads[i]
+		if sq.unit_type == challenge_unit then
+			sq.is_alive = false
+			view("despawn_squad", sq, "bench")
+		end
+	end
+	poki.measure("daily", "challenge", "start")
+	return true
+end
+
+-- =============================================================================
 -- SHOP & MERGE
 -- =============================================================================
+-- Power a purchase, a full auto-merge or a talent level will add. The HUD shows
+-- these numbers on the buttons before the player spends anything.
+function M.get_buy_power_gain(unit_type)
+	return config.get_squad_power(unit_type, economy.get_shop_tier()) * get_talent_mult(unit_type)
+end
+
+function M.get_merge_power_gain()
+	local counts, gain = {}, 0
+	local lowest, highest = math.huge, 0
+	for i = 1, #player_squads do
+		local sq = player_squads[i]
+		counts[sq.unit_type] = counts[sq.unit_type] or {}
+		counts[sq.unit_type][sq.tier] = (counts[sq.unit_type][sq.tier] or 0) + 1
+		lowest, highest = math.min(lowest, sq.tier), math.max(highest, sq.tier)
+	end
+	for unit_type, tiers in pairs(counts) do
+		local t = lowest
+		while t < config.MAX_TIER and t <= highest + 4 do
+			local pairs_n = math.floor((tiers[t] or 0) / 2)
+			if pairs_n > 0 then
+				tiers[t + 1] = (tiers[t + 1] or 0) + pairs_n
+				gain = gain + pairs_n * get_talent_mult(unit_type)
+					* (config.get_squad_power(unit_type, t + 1) - 2 * config.get_squad_power(unit_type, t))
+			end
+			t = t + 1
+		end
+	end
+	return gain
+end
+
+-- Army power now and after one more level of a combat talent
+function M.get_talent_power_preview(id)
+	local now, after = 0, 0
+	for i = 1, #player_squads do
+		local sq = player_squads[i]
+		local p = squad_power(sq)
+		now = now + p
+		local affected = (id == "archer") == (sq.unit_type == config.UNIT_ARCHER)
+		if affected then
+			local mult = get_talent_mult(sq.unit_type)
+			p = p * (mult + 0.06) / mult
+		end
+		after = after + p
+	end
+	return now, after
+end
+
 function M.buy_unit(unit_type)
 	if phase ~= config.PHASE_PREP then return false end
 	unit_type = unit_type or config.UNIT_MELEE
+	if not M.is_unit_unlocked(unit_type) then return false end
 	if not economy.can_afford_buy() then return false end
 
 	local tut_buy = tutorial.get_step() == tutorial.STEP_BUY
@@ -952,7 +1205,7 @@ function M.auto_merge()
 	for _ = 1, 32 do
 		local a, b = M.find_merge_pair()
 		if not a then break end
-		local front_is_b = (b.unit_type == config.UNIT_MELEE) == (b.row >= a.row)
+		local front_is_b = config.is_frontline(b.unit_type) == (b.row >= a.row)
 		if front_is_b then
 			M.merge_units(a.row, a.col, b.row, b.col)
 		else
@@ -1066,6 +1319,21 @@ local function find_enemy_near(tap_pos)
 	return primary
 end
 
+-- Boss slam wind-up for the HUD: progress 0..1 and taps left to break it
+function M.get_slam()
+	if not slam then return false, 0, 0 end
+	return true, 1 - slam.timer / config.SLAM_WINDUP, slam.taps
+end
+
+local function break_slam()
+	local boss = slam.squad
+	slam = nil
+	boss.slam_cd = config.SLAM_COOLDOWN
+	boss.stun = config.SLAM_STUN
+	view("play_effect", "slam_break", vmath.vector3(boss.current_pos))
+	poki.measure("boss", "slam", "broken")
+end
+
 local function trigger_lightning(tap_pos)
 	local primary = find_enemy_near(tap_pos)
 	if not primary then return false end
@@ -1112,6 +1380,10 @@ function M.tap_battle_drum(tap_pos)
 	end
 	if lightning_tap_icd <= 0 then
 		lightning_tap_icd = LIGHTNING_TAP_ICD
+		if slam then
+			slam.taps = slam.taps - 1
+			if slam.taps <= 0 then break_slam() end
+		end
 		if target then
 			local base_dmg = get_player_alive_dps() * MINI_ZAP_DPS_MULT
 			local cap_ratio = target.is_boss and MINI_ZAP_BOSS_HP_CAP or MINI_ZAP_MAX_HP_CAP
@@ -1132,6 +1404,19 @@ local function prime_squad(sq)
 	sq.current_pos = vmath.vector3(sq.home_pos)
 	sq.target = nil
 	sq.engaged = false
+	sq.stun = 0
+	sq.slam_cd = config.SLAM_FIRST
+	-- Row roles only depend on where the squad starts the battle
+	local stats = config.get_squad_stats(sq.unit_type, sq.tier, sq.is_boss)
+	sq.attack_range = stats.attack_range
+	sq.armor = 1
+	if sq.team == config.TEAM_PLAYER and config.has_row_role(sq.unit_type, sq.row) then
+		if sq.unit_type == config.UNIT_ARCHER then
+			sq.attack_range = stats.attack_range * config.BACK_ROW_RANGE
+		else
+			sq.armor = config.FRONT_ROW_ARMOR
+		end
+	end
 	for idx, u in ipairs(sq.sub_units) do
 		u.attack_timer = (idx - 1) * 0.05 + math.random() * 0.25
 	end
@@ -1185,11 +1470,13 @@ local function do_revive()
 	hit_stop_timer = 0
 	for i = 1, #player_squads do
 		local sq = player_squads[i]
-		sq.is_alive = true
-		sq.hp = math.max(1, sq.max_hp * 0.3)
-		sq.alive_units = math.max(1, math.ceil(sq.unit_count * 0.3))
-		prime_squad(sq)
-		view("spawn_squad", sq)
+		if sq.unit_type ~= challenge_unit then
+			sq.is_alive = true
+			sq.hp = math.max(1, sq.max_hp * 0.3)
+			sq.alive_units = math.max(1, math.ceil(sq.unit_count * 0.3))
+			prime_squad(sq)
+			view("spawn_squad", sq)
+		end
 	end
 	for i = 1, #enemy_squads do
 		enemy_squads[i].target = nil
@@ -1211,17 +1498,46 @@ function M.accept_revive()
 	return true
 end
 
-local function find_nearest_target(squad, opponents)
-	local best, best_d2 = nil, math.huge
+-- Alive squads close enough to share a shell with `squad`
+local function count_neighbours(squad, list)
+	local r2 = config.SHELL_SPLASH_RADIUS * config.SHELL_SPLASH_RADIUS
+	local n = 0
+	for i = 1, #list do
+		local o = list[i]
+		if o.is_alive and o ~= squad then
+			local dx = o.current_pos.x - squad.current_pos.x
+			local dy = o.current_pos.y - squad.current_pos.y
+			if dx * dx + dy * dy <= r2 then n = n + 1 end
+		end
+	end
+	return n
+end
+
+-- Everybody takes the nearest squad, with three exceptions:
+-- flyers dive at the rear row, mortars aim at the tightest cluster, archers
+-- prefer flyers. Shieldbearers look closer than they are, so they draw the fire.
+local function find_target(squad, opponents)
+	local best, best_score = nil, math.huge
 	local sx, sy = squad.current_pos.x, squad.current_pos.y
+	local ut = squad.unit_type
 	for i = 1, #opponents do
 		local opp = opponents[i]
 		if opp.is_alive then
 			local dx = opp.current_pos.x - sx
 			local dy = opp.current_pos.y - sy
-			local d2 = dx * dx + dy * dy
-			if d2 < best_d2 then
-				best_d2 = d2
+			local score = dx * dx + dy * dy
+			if ut == config.UNIT_FLYER then
+				score = score + opp.row * 1e7
+			elseif ut == config.UNIT_SIEGE then
+				score = score - count_neighbours(opp, opponents) * 1e7
+			else
+				if opp.unit_type == config.UNIT_GUARD then score = score * 0.6 end
+				if opp.unit_type == config.UNIT_FLYER then
+					score = score * (ut == config.UNIT_ARCHER and 0.35 or 1.8)
+				end
+			end
+			if score < best_score then
+				best_score = score
 				best = opp
 			end
 		end
@@ -1251,6 +1567,7 @@ end
 
 function M.apply_damage(squad, amount, hit_x, hit_y)
 	if not squad.is_alive or amount <= 0 then return end
+	amount = amount * (squad.armor or 1)
 
 	if squad.shield_hp and squad.shield_hp > 0 then
 		local absorbed = math.min(squad.shield_hp, amount)
@@ -1285,6 +1602,7 @@ function M.apply_damage(squad, amount, hit_x, hit_y)
 	if squad.hp <= 0 then
 		squad.is_alive = false
 		squad.alive_units = 0
+		if slam and slam.squad == squad then slam = nil end
 		if squad.is_boss and not finale then
 			hit_stop_timer = 0.09
 		end
@@ -1295,8 +1613,37 @@ function M.apply_damage(squad, amount, hit_x, hit_y)
 	end
 end
 
-local function on_arrow_hit(target, damage, x, y, is_fire, team)
-	M.apply_damage(target, damage, x, y)
+-- Shell: full damage to the squad it lands on, half to its neighbours
+local function on_shell_hit(damage, x, y, team)
+	local list = (team == config.TEAM_ENEMY) and player_squads or enemy_squads
+	local r2 = config.SHELL_SPLASH_RADIUS * config.SHELL_SPLASH_RADIUS
+	local hits, main, main_d2 = {}, nil, math.huge
+	for i = 1, #list do
+		local sq = list[i]
+		if sq.is_alive then
+			local dx, dy = sq.current_pos.x - x, sq.current_pos.y - y
+			local d2 = dx * dx + dy * dy
+			if d2 <= r2 then
+				hits[#hits + 1] = sq
+				if d2 < main_d2 then main, main_d2 = sq, d2 end
+			end
+		end
+	end
+	for i = 1, #hits do
+		local sq = hits[i]
+		local mult = (sq == main) and 1 or config.SHELL_SPLASH_MULT
+		M.apply_damage(sq, damage * mult * config.get_matchup(config.UNIT_SIEGE, sq.unit_type),
+			sq.current_pos.x, sq.current_pos.y)
+	end
+	view("play_effect", "shell_hit", vmath.vector3(x, y, 0), { radius = config.SHELL_SPLASH_RADIUS })
+end
+
+local function on_arrow_hit(target, damage, x, y, is_fire, team, is_shell)
+	if is_shell then
+		on_shell_hit(damage, x, y, team)
+		return
+	end
+	M.apply_damage(target, damage * config.get_matchup(config.UNIT_ARCHER, target.unit_type), x, y)
 	view("play_effect", "arrow_hit", vmath.vector3(x, y, 0), {
 		team = team or target.team,
 		target_team = target.team,
@@ -1318,6 +1665,7 @@ local function finish_battle(win)
 	hit_stop_timer = 0
 	finale = nil
 	revive_offer = nil
+	slam = nil
 	projectiles.clear()
 	poki.gameplay_stop()
 	if win then
@@ -1338,6 +1686,13 @@ local function finish_battle(win)
 		poki.measure("level", tostring(current_level), "complete")
 		max_level = math.max(max_level, current_level + 1)
 		rounds_since_crate = rounds_since_crate + 1
+		if challenge_unit then
+			daily.complete_challenge()
+			poki.measure("daily", "challenge", "complete")
+		end
+		if levels.is_boss(current_level) then
+			skin_offer = skins.get_next_offer()
+		end
 		if levels.is_boss(current_level) or levels.is_mini_boss(current_level) then
 			pending_crate = { card_type = cards.CARD_UPGRADE, golden = true }
 			last_result.chest = "golden"
@@ -1358,6 +1713,43 @@ local function finish_battle(win)
 	poki.level_break(function()
 		if win then M.claim_victory() else M.retry() end
 	end)
+end
+
+-- Boss wind-up and slam. Returns true while the boss can not attack.
+local function update_boss(boss, foes, dt)
+	if boss.stun and boss.stun > 0 then
+		boss.stun = boss.stun - dt
+		return true
+	end
+	if slam and slam.squad == boss then
+		slam.timer = slam.timer - dt
+		if slam.timer > 0 then return true end
+		slam = nil
+		boss.slam_cd = config.SLAM_COOLDOWN
+		local damage = boss.damage / boss.attack_interval * config.SLAM_DAMAGE_TIME
+		local r2 = config.SLAM_RADIUS * config.SLAM_RADIUS
+		view("play_effect", "slam", vmath.vector3(boss.current_pos), { radius = config.SLAM_RADIUS })
+		for i = 1, #foes do
+			local sq = foes[i]
+			if sq.is_alive then
+				local dx, dy = sq.current_pos.x - boss.current_pos.x, sq.current_pos.y - boss.current_pos.y
+				if dx * dx + dy * dy <= r2 then
+					M.apply_damage(sq, damage, sq.current_pos.x, sq.current_pos.y)
+				end
+			end
+		end
+		return true
+	end
+	if boss.engaged then
+		boss.slam_cd = (boss.slam_cd or config.SLAM_FIRST) - dt
+		if boss.slam_cd <= 0 and not slam and not finale then
+			slam = { squad = boss, timer = config.SLAM_WINDUP, taps = config.SLAM_BREAK_TAPS }
+			view("play_effect", "slam_warn", vmath.vector3(boss.current_pos),
+				{ radius = config.SLAM_RADIUS, duration = config.SLAM_WINDUP })
+			return true
+		end
+	end
+	return false
 end
 
 function M.update_battle(real_dt)
@@ -1434,11 +1826,25 @@ function M.update_battle(real_dt)
 		local is_player = (g == 1)
 		local atk_mult = (is_player and drum) and BOOST_DAMAGE or 1
 		local spd_mult = 1
+		local foes_fly = false
+		for i = 1, #foes do
+			if foes[i].is_alive and foes[i].unit_type == config.UNIT_FLYER then foes_fly = true end
+		end
 
 		for _, squad in ipairs(list) do
-			if squad.is_alive then
+			local held = squad.is_boss and squad.is_alive and update_boss(squad, foes, dt)
+			if held then view("update_squad", squad) end
+			if squad.is_alive and not held then
+				-- Archers look around while something is flying, so they switch to it in time
+				if foes_fly and squad.unit_type == config.UNIT_ARCHER then
+					squad.retarget = (squad.retarget or 0) - dt
+					if squad.retarget <= 0 then
+						squad.retarget = 0.6
+						squad.target = nil
+					end
+				end
 				if not squad.target or not squad.target.is_alive then
-					squad.target = find_nearest_target(squad, foes)
+					squad.target = find_target(squad, foes)
 				end
 
 				local tgt = squad.target
@@ -1454,7 +1860,7 @@ function M.update_battle(real_dt)
 					else
 						if not squad.engaged then
 							squad.engaged = true
-							if squad.unit_type == config.UNIT_MELEE and is_player then
+							if config.is_frontline(squad.unit_type) and is_player then
 								view("play_effect", "clash", vmath.vector3(
 									(squad.current_pos.x + tgt.current_pos.x) * 0.5,
 									(squad.current_pos.y + tgt.current_pos.y) * 0.5, 0), { tier = squad.tier })
@@ -1462,6 +1868,7 @@ function M.update_battle(real_dt)
 						end
 						local active = math.min(squad.alive_units, squad.unit_count)
 						local unit_dmg = squad.per_unit_damage * overtime
+						local matchup = config.get_matchup(squad.unit_type, tgt.unit_type)
 						local swung = false
 						for u_idx = 1, active do
 							local u = squad.sub_units[u_idx]
@@ -1474,10 +1881,16 @@ function M.update_battle(real_dt)
 										squad.current_pos.y + u.offset.y,
 										tgt, unit_dmg, squad.miss_radius, squad.has_fire, squad.team)
 									swung = true
+								elseif squad.unit_type == config.UNIT_SIEGE then
+									projectiles.spawn_shell(
+										squad.current_pos.x + u.offset.x,
+										squad.current_pos.y + u.offset.y,
+										tgt, unit_dmg, squad.team)
+									swung = true
 								else
 									local hx = tgt.current_pos.x + (math.random() - 0.5) * 16
 									local hy = tgt.current_pos.y + (math.random() - 0.5) * 16
-									M.apply_damage(tgt, unit_dmg, hx, hy)
+									M.apply_damage(tgt, unit_dmg * matchup, hx, hy)
 									swung = true
 								end
 								if not tgt.is_alive then break end
@@ -1502,12 +1915,15 @@ end
 function M.debug_setup(level)
 	local top = math.max(1, math.floor(levels.target_tier(level)))
 	economy.register_tier(top)
+	economy.set_coins(levels.get_income(level))
+	guard_gift_given = true
 	tutorial.set_completed(true)
 	current_level = level
 	max_level = math.max(max_level, level)
 	local plan = { top, top - 1, top - 1, top - 2, top - 2, top - 2, top - 3, top - 3, top - 3, top - 3 }
 	for i, t in ipairs(plan) do
 		local unit_type = (i % 3 == 0) and config.UNIT_ARCHER or config.UNIT_MELEE
+		if i % 5 == 2 and M.is_unit_unlocked(config.UNIT_GUARD) then unit_type = config.UNIT_GUARD end
 		local r, c = M.find_spawn_cell(unit_type)
 		if r and t >= 1 then
 			add_player_squad(unit_type, t, r, c)

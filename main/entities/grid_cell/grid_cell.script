@@ -1,9 +1,14 @@
 local config = require("main.modules.config")
 
 go.property("team", hash("player"))
+go.property("row", 0)
 
 function init(self)
 	self.base = (self.team == hash("player")) and config.COLOR_CELL_PLAYER or config.COLOR_CELL_ENEMY
+	if self.team == hash("player") then
+		if self.row == config.ROW_BACK then self.base = config.COLOR_CELL_BACK end
+		if self.row == config.ROW_FRONT then self.base = config.COLOR_CELL_FRONT end
+	end
 	go.set("#sprite", "tint", self.base)
 end
 
@@ -16,5 +21,12 @@ function on_message(self, message_id, message, sender)
 	elseif message_id == hash("show") then
 		go.cancel_animations("#sprite", "tint")
 		go.animate("#sprite", "tint", go.PLAYBACK_ONCE_FORWARD, self.base, go.EASING_OUTQUAD, duration)
+	elseif message_id == hash("role_hint") then
+		-- The dragged squad gets its bonus in this row
+		go.cancel_animations("#sprite", "tint")
+		go.set("#sprite", "tint", self.base)
+		if message.on then
+			go.animate("#sprite", "tint", go.PLAYBACK_LOOP_PINGPONG, config.COLOR_CELL_ROLE_HINT, go.EASING_INOUTSINE, 0.35)
+		end
 	end
 end

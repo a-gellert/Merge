@@ -67,5 +67,4 @@ W('bunch_controller/bunch_controller.go',
   factory('bow_factory', '/main/entities/bow/bow.go') +
   sprite('shadow', 'squad_glow', [0, -3, -0.06], [0.95, 0.75]) +
   sprite('base_ring', 'squad_ring', [0, 0, -0.05], [0.92, 0.92]) +
-  sprite('buff_ring', 'fx_ring', [0, 0, 0.12], [1.1, 1.1]) +
-  sprite('crown', 'icon_crown', [24, 20, 0.3], [0.17, 0.17]));
+  sprite('buff_ring', 'fx_ring', [0, 0, 0.12], [1.1, 1.1]));

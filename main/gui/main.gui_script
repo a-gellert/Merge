@@ -9,6 +9,10 @@ local poki = require("main.modules.poki")
 local sound = require("main.modules.sound")
 local talents = require("main.modules.talents")
 local cards = require("main.modules.cards")
+local layout = require("main.modules.layout")
+local biomes = require("main.modules.biomes")
+local skins = require("main.modules.skins")
+local daily = require("main.modules.daily")
 
 local camera = nil
 pcall(function() camera = require("orthographic.camera") end)
@@ -19,9 +23,22 @@ local FREE_AD_COOLDOWN = 45   -- seconds between "free squad" rewarded offers
 local FREE_AD_MIN_LEVEL = 3
 local MAX_FLYING_COINS = 14
 local BOTTOM_Y = 48
+local SIDE_MIN_LEVEL = 4 -- map, daily and skins stay out of the first minutes
+local TIP_TIME = 5
 
 local COLOR_MELEE = vmath.vector4(0.227, 0.553, 1, 1)
 local COLOR_ARCHER = vmath.vector4(0.145, 0.788, 0.541, 1)
+local COLOR_GUARD = vmath.vector4(0.478, 0.439, 1, 1)
+local COLOR_FIGHT = vmath.vector4(1.0, 0.541, 0.145, 1)
+local COLOR_CARD = vmath.vector4(0.118, 0.141, 0.235, 0.95)
+local COLOR_CARD_NOW = vmath.vector4(0.17, 0.29, 0.52, 1)
+local COLOR_TAP = vmath.vector4(1.0, 0.81, 0.23, 1)
+local WHITE = vmath.vector4(1, 1, 1, 1)
+local BUY_BUTTONS = {
+	[config.UNIT_MELEE] = "btn_melee",
+	[config.UNIT_ARCHER] = "btn_archer",
+	[config.UNIT_GUARD] = "btn_guard",
+}
 local COLOR_AD = vmath.vector4(0.2, 0.82, 0.416, 1)
 local COLOR_OFF = vmath.vector4(0.36, 0.39, 0.52, 1)
 local COLOR_DOT_OFF = vmath.vector4(0.365, 0.388, 0.518, 1)
@@ -77,6 +94,38 @@ local function pulse(node, on, amount)
 	end
 end
 
+-- Set a text and shrink it when it is wider than max_w (12 languages, small buttons).
+-- lines > 1 is for wrapped texts: the node must have line_break and its own width.
+local fitted = {}
+local function fit(name, text, max_w, lines)
+	if fitted[name] == text then return end
+	fitted[name] = text
+	local node = N(name)
+	local b = base_scale(node)
+	local font = gui.get_font_resource(gui.get_font(node))
+	local s = b
+	if lines and lines > 1 then
+		-- find the largest scale at which the wrapped text keeps to its lines
+		local line_h = resource.get_text_metrics(font, "A").height
+		for _ = 1, 8 do
+			local m = resource.get_text_metrics(font, text, { width = max_w / s, line_break = true })
+			if m.height <= line_h * (lines + 0.4) and m.width <= max_w / s + 1 then break end
+			s = s * 0.92
+		end
+		gui.set_size(node, vmath.vector3(max_w / s, 160, 0))
+	else
+		s = math.min(b, max_w / math.max(1, resource.get_text_metrics(font, text).width))
+	end
+	gui.set_text(node, text)
+	gui.set_scale(node, vmath.vector3(s, s, 1))
+end
+
+local function set_sprite(name, anim, tint)
+	local node = N(name)
+	gui.play_flipbook(node, hash(anim))
+	gui.set_color(node, tint or WHITE)
+end
+
 -- World position -> local position of a root GUI node
 local function world_to_gui(self, pos)
 	if not (camera and camera.world_to_screen) then
@@ -116,11 +165,28 @@ local function wiggle(node, on)
 	end
 end
 
-local function update_buy_button(self, prefix, base_color, offer_ad, locked)
+local function update_buy_button(self, unit_type, base_color, offer_ad, locked)
+	local prefix = BUY_BUTTONS[unit_type]
 	local btn = N(prefix)
+	local open = battle_state.is_unit_unlocked(unit_type)
+	if unit_type == config.UNIT_GUARD then
+		gui.set_enabled(N("btn_guard_lock"), not open)
+		gui.set_enabled(N("btn_guard_lv"), not open)
+		for _, part in ipairs({ "_icon", "_gain", "_coin", "_price", "_ad", "_free", "_badge", "_lucky" }) do
+			gui.set_enabled(N(prefix .. part), open)
+		end
+		if not open then
+			fit("btn_guard_lv", i18n.get("TALENT_LV", { lv = config.GUARD_UNLOCK_LEVEL }), 48)
+			gui.set_color(btn, COLOR_OFF)
+			return
+		end
+	end
+	-- the rewarded squad arrives one tier higher
+	local gain = battle_state.get_buy_power_gain(unit_type) * (offer_ad and config.TIER_GROWTH or 1)
+	fit(prefix .. "_gain", "+" .. format_number(gain), 46)
 	local affordable = economy.can_afford_buy()
 	local has_cell = battle_state.has_free_cell()
-	gui.set_text(N(prefix .. "_price"), format_number(economy.get_buy_cost()))
+	fit(prefix .. "_price", format_number(economy.get_buy_cost()), 32)
 	local shop_tier = economy.get_shop_tier()
 	gui.set_text(N(prefix .. "_tier"), tostring(shop_tier))
 	gui.set_color(N(prefix .. "_badge"), config.get_tier_color(shop_tier))
@@ -129,7 +195,7 @@ local function update_buy_button(self, prefix, base_color, offer_ad, locked)
 	gui.set_enabled(N(prefix .. "_price"), not offer_ad)
 	gui.set_enabled(N(prefix .. "_ad"), offer_ad)
 	gui.set_enabled(N(prefix .. "_free"), offer_ad)
-	gui.set_text(N(prefix .. "_free"), i18n.get("FREE"))
+	fit(prefix .. "_free", i18n.get("FREE"), 33)
 
 	local color = base_color
 	if offer_ad then
@@ -206,16 +272,20 @@ local function refresh_hud(self)
 	self.ad_seen = offer_ad
 	local locked = offer_ad and self.time < self.ad_unlock_at
 	self.ad_locked = locked
-	update_buy_button(self, "btn_melee", COLOR_MELEE, offer_ad, locked)
-	update_buy_button(self, "btn_archer", COLOR_ARCHER, offer_ad, locked)
+	update_buy_button(self, config.UNIT_MELEE, COLOR_MELEE, offer_ad, locked)
+	update_buy_button(self, config.UNIT_ARCHER, COLOR_ARCHER, offer_ad, locked)
+	update_buy_button(self, config.UNIT_GUARD, COLOR_GUARD, offer_ad, locked)
 	if offer_ad ~= self.offer_ad then
 		self.offer_ad = offer_ad
 		pulse(N("btn_melee"), offer_ad, 1.05)
 		pulse(N("btn_archer"), offer_ad, 1.05)
+		pulse(N("btn_guard"), offer_ad and battle_state.is_unit_unlocked(config.UNIT_GUARD), 1.05)
 		if offer_ad then poki.measure("ad", "free_squad", "visible") end
 	end
 
 	local can_merge = battle_state.can_auto_merge()
+	gui.set_enabled(N("btn_merge_gain"), can_merge)
+	if can_merge then fit("btn_merge_gain", "+" .. format_number(battle_state.get_merge_power_gain()), 42) end
 	gui.set_enabled(N("btn_merge_dot"), can_merge)
 	gui.set_color(N("btn_merge"), can_merge and vmath.vector4(0.608, 0.361, 1, 1) or COLOR_OFF)
 	if can_merge ~= self.can_merge then
@@ -241,6 +311,50 @@ local function refresh_hud(self)
 	gui.set_text(N("txt_power_e"), format_number(e))
 	gui.set_color(N("txt_power_p"), p >= e and vmath.vector4(0.7, 1, 0.75, 1) or vmath.vector4(0.75, 0.89, 1, 1))
 	refresh_goals(self)
+end
+
+-- Map, daily and skins buttons: a column under the top bar in portrait, next to
+-- the bar in landscape, where the armies stand higher on the screen.
+local SIDE_BUTTONS = {
+	{ id = "btn_map", key = "MAP", portrait = vmath.vector3(19, 535, 0), landscape = vmath.vector3(-24, 576, 0) },
+	{ id = "btn_daily", key = "DAILY", portrait = vmath.vector3(19, 487, 0), landscape = vmath.vector3(-68, 576, 0) },
+	{ id = "btn_skins", key = "SKINS", portrait = vmath.vector3(281, 520, 0), landscape = vmath.vector3(326, 576, 0) },
+}
+
+local function refresh_side_buttons(self)
+	local prep = battle_state.get_phase() == config.PHASE_PREP
+	local landscape = layout.is_landscape()
+	local visible = prep and battle_state.get_current_level() >= SIDE_MIN_LEVEL
+	for _, b in ipairs(SIDE_BUTTONS) do
+		local node = N(b.id)
+		gui.set_enabled(node, visible)
+		gui.set_position(node, landscape and b.landscape or b.portrait)
+		fit(b.id .. "_txt", i18n.get(b.key), 34)
+	end
+	local claimable = visible and daily.has_claimable()
+	if claimable ~= self.daily_claimable then
+		self.daily_claimable = claimable
+		gui.set_enabled(N("btn_daily_dot"), claimable)
+		pulse(N("btn_daily_dot"), claimable, 1.4)
+	end
+
+	-- Trophy skin after a chapter boss
+	local offer = prep and not self.banner_on and battle_state.get_skin_offer() or nil
+	gui.set_enabled(N("offer"), offer ~= nil)
+	gui.set_position(N("offer"), vmath.vector3(landscape and 390 or 150, 405, 0))
+	if offer and offer ~= self.offer_shown then
+		self.offer_shown = offer
+		for part, unit_type in pairs({ offer_m = config.UNIT_MELEE, offer_a = config.UNIT_ARCHER, offer_g = config.UNIT_GUARD }) do
+			set_sprite(part, skins.get_sprite(unit_type, offer), skins.get_tint(unit_type, offer))
+		end
+		fit("txt_offer_title", i18n.get("TROPHY"), 122)
+		fit("txt_offer_name", i18n.get(skins.get(offer).name_key), 122)
+		fit("txt_offer_get", i18n.get("GET"), 64)
+		pop(N("offer"), 0.7, 1, 0.3)
+		pulse(N("btn_offer_get"), true, 1.05)
+		poki.measure("ad", "boss_skin", "visible")
+	end
+	if not offer then self.offer_shown = nil end
 end
 
 -- Optional rewarded second wind. The battle timer is paused while the ad is
@@ -327,18 +441,57 @@ local function spin(node, period)
 	gui.animate(node, "euler.z", -360, gui.EASING_LINEAR, period, 0, nil, gui.PLAYBACK_LOOP_FORWARD)
 end
 
-local function show_banner(self, text, is_boss)
+local function show_banner(self, text, icon, color)
 	local banner = N("banner")
 	gui.set_enabled(banner, true)
-	gui.set_text(N("txt_banner"), text)
-	gui.set_color(N("banner_icon"), is_boss and COLOR_SKULL or vmath.vector4(1, 0.65, 0.3, 1))
+	fit("txt_banner", text, 170)
+	set_sprite("banner_icon", icon, color)
 	gui.cancel_animations(banner, gui.PROP_POSITION)
+	self.banner_on = true
 	gui.set_position(banner, vmath.vector3(-200, 420, 0))
 	gui.animate(banner, gui.PROP_POSITION, vmath.vector3(150, 420, 0), gui.EASING_OUTBACK, 0.35, 0, function()
 		gui.animate(banner, gui.PROP_POSITION, vmath.vector3(520, 420, 0), gui.EASING_INBACK, 0.3, 0.9, function()
 			gui.set_enabled(banner, false)
+			self.banner_on = false
+			self.dirty = true -- the trophy offer waits for the banner
 		end)
 	end)
+end
+
+local TIPS = {
+	rows = { key = "TIP_ROWS", icon = "icon_bow" },
+	slam = { key = "TIP_SLAM", icon = "unit_boss_1", tint = config.get_boss_tint(1) },
+	guard = { key = "TIP_GUARD", icon = "unit_guard", tint = config.COLOR_PLAYER_GUARD },
+	flyer = { key = "TIP_FLYER", icon = "unit_flyer", tint = config.COLOR_ENEMY_FLYER },
+	siege = { key = "TIP_SIEGE", icon = "unit_siege", tint = config.COLOR_ENEMY_SIEGE },
+	wall = { key = "TIP_WALL", icon = "unit_guard", tint = config.COLOR_ENEMY_GUARD },
+}
+
+local function hide_tip(self)
+	if not self.tip_until then return end
+	self.tip_until = nil
+	local tip = N("tip")
+	gui.cancel_animations(tip, gui.PROP_SCALE)
+	gui.animate(tip, gui.PROP_SCALE, vmath.vector3(0.01, 0.01, 1), gui.EASING_INBACK, 0.15, 0, function()
+		if not self.tip_until then gui.set_enabled(tip, false) end
+	end)
+end
+
+local function update_tips(self, phase)
+	if self.tip_until then
+		if self.time >= self.tip_until or phase ~= config.PHASE_PREP then hide_tip(self) end
+		return
+	end
+	if phase ~= config.PHASE_PREP or self.modal or self.talents_open then return end
+	local tip = TIPS[battle_state.pop_tip()]
+	if not tip then return end
+	self.tip_until = self.time + TIP_TIME
+	gui.set_enabled(N("tip"), true)
+	gui.set_position(N("tip"), vmath.vector3(150, layout.is_landscape() and 525 or 505, 0))
+	set_sprite("tip_icon", tip.icon, tip.tint)
+	fit("txt_tip", i18n.get(tip.key), 158, 3)
+	pop(N("tip"), 0.6, 1, 0.3)
+	sound.play("click", 0.5, 1.3)
 end
 
 local function show_new_tier(self, tier)
@@ -405,6 +558,23 @@ local function set_bottom_visible(self, visible)
 	gui.animate(bottom, "position.y", visible and BOTTOM_Y or -70, visible and gui.EASING_OUTBACK or gui.EASING_INBACK, 0.25)
 end
 
+local function close_modal(self, silent)
+	local id = self.modal
+	if not id then return end
+	self.modal = nil
+	self.dirty = true
+	if silent then
+		gui.set_enabled(N(id .. "_modal"), false)
+		return
+	end
+	sound.play("click", 0.5, 0.9)
+	local win = N(id .. "_win")
+	gui.cancel_animations(win, gui.PROP_SCALE)
+	gui.animate(win, gui.PROP_SCALE, vmath.vector3(0.85, 0.85, 1), gui.EASING_INBACK, 0.15, 0, function()
+		if self.modal ~= id then gui.set_enabled(N(id .. "_modal"), false) end
+	end)
+end
+
 local function on_phase_changed(self, phase)
 	local prep = (phase == config.PHASE_PREP)
 	local battle = (phase == config.PHASE_BATTLE)
@@ -412,6 +582,8 @@ local function on_phase_changed(self, phase)
 		self.talents_open = false
 		gui.set_enabled(N("talents_modal"), false)
 	end
+	if not prep then close_modal(self, true) end
+	refresh_side_buttons(self)
 	if not prep and self.chest_open then
 		self.chest_open = false
 		gui.set_enabled(N("chest_modal"), false)
@@ -432,6 +604,8 @@ local function on_phase_changed(self, phase)
 	end
 	gui.set_enabled(N("txt_tap"), battle and battle_state.get_current_level() <= 6)
 	gui.set_text(N("txt_tap"), i18n.get("TAP"))
+	self.slam_on = false
+	gui.set_color(N("txt_tap"), COLOR_TAP)
 	if battle then
 		self.forces_ratio = battle_state.get_forces_ratio()
 		pulse(N("txt_tap"), true, 1.15)
@@ -441,9 +615,14 @@ end
 
 local function on_level_changed(self, level)
 	update_level_pill(self, level)
+	local region = biomes.get_region(level)
 	if levels.is_boss(level) or levels.is_mini_boss(level) then
-		show_banner(self, i18n.get("BOSS"), levels.is_boss(level))
+		show_banner(self, i18n.get("BOSS"), "icon_skull", levels.is_boss(level) and COLOR_SKULL or vmath.vector4(1, 0.65, 0.3, 1))
+	elseif self.last_region and region ~= self.last_region then
+		local b = biomes.get_by_region(region)
+		show_banner(self, i18n.get(b.name_key), b.icon)
 	end
+	self.last_region = region
 end
 
 -- =============================================================================
@@ -574,9 +753,20 @@ local function refresh_talents(self)
 		local is_max = talents.is_max(id)
 		local cost = talents.get_cost(id)
 
-		gui.set_text(N("txt_t_title_" .. id), i18n.get(def.name_key))
+		fit("txt_t_title_" .. id, i18n.get(def.name_key), 112)
 		gui.set_text(N("txt_t_lv_" .. id), i18n.get("TALENT_LV", { lv = lv }))
-		gui.set_text(N("txt_t_desc_" .. id), i18n.get(def.desc_key))
+		fit("txt_t_desc_" .. id, i18n.get(def.desc_key), 112)
+		-- What the next level gives: army power for combat talents, the bonus for the rest
+		local now, after
+		if id == "melee" or id == "archer" then
+			local p, p_next = battle_state.get_talent_power_preview(id)
+			now, after = format_number(p), format_number(p_next)
+		elseif id == "gold" then
+			now, after = lv == 0 and "0%" or string.format("+%d%%", lv * 8), string.format("+%d%%", (lv + 1) * 8)
+		else
+			now, after = lv == 0 and "0%" or string.format("-%d%%", lv * 3), string.format("-%d%%", (lv + 1) * 3)
+		end
+		fit("txt_t_gain_" .. id, is_max and now or (now .. " → " .. after), 100)
 
 		local btn = N("btn_t_buy_" .. id)
 		local icon = N("t_buy_coin_" .. id)
@@ -601,7 +791,7 @@ local function refresh_talents(self)
 end
 
 local function on_open_talents(self)
-	if busy() or self.talents_open then return end
+	if busy() or self.talents_open or self.modal then return end
 	if battle_state.get_phase() ~= config.PHASE_PREP then return end
 	sound.play("click", 0.65, 1.1)
 	self.talents_open = true
@@ -644,18 +834,216 @@ local function on_buy_talent(self, id)
 end
 
 -- =============================================================================
+-- MAP, SKINS, DAILY
+-- =============================================================================
+-- First level of every new squad type, shown on the map as a goal
+local MAP_NEWS = {
+	{ level = config.GUARD_UNLOCK_LEVEL, anim = "unit_guard", tint = config.COLOR_PLAYER_GUARD },
+	{ level = levels.TRAIT_START.flyer, anim = "unit_flyer", tint = config.COLOR_ENEMY_FLYER },
+	{ level = levels.TRAIT_START.siege, anim = "unit_siege", tint = config.COLOR_ENEMY_SIEGE },
+	{ level = levels.TRAIT_START.wall, anim = "unit_guard", tint = config.COLOR_ENEMY_GUARD },
+}
+
+local function refresh_map(self)
+	local level = battle_state.get_current_level()
+	local here = biomes.get_region(level)
+	fit("txt_map_title", i18n.get("WORLD", { n = self.map_world }), 140)
+	gui.set_color(N("btn_map_prev"), self.map_world > 1 and COLOR_MELEE or COLOR_OFF)
+	for i = 1, 6 do
+		local id = "map_r" .. i
+		local region = (self.map_world - 1) * 6 + i
+		local b = biomes.get_by_region(region)
+		local first, last = biomes.get_region_levels(region)
+		local done, now = region < here, region == here
+		local alpha = (done or now) and 1 or 0.55
+		gui.set_color(N(id), now and COLOR_CARD_NOW or COLOR_CARD)
+		set_sprite(id .. "_icon", b.icon, vmath.vector4(1, 1, 1, alpha))
+		fit(id .. "_name", i18n.get(b.name_key), 84)
+		gui.set_text(N(id .. "_levels"), string.format("%d-%d", first, last))
+		for k = 1, 4 do
+			local passed = first + k - 1 < level
+			gui.set_color(N(id .. "_pip" .. k), passed and COLOR_DOT_DONE or (first + k - 1 == level and WHITE or COLOR_DOT_OFF))
+		end
+		local tint = config.get_boss_tint(levels.get_boss_variant(last))
+		set_sprite(id .. "_boss", "unit_boss_" .. levels.get_boss_variant(last), vmath.vector4(tint.x, tint.y, tint.z, done and 0.45 or 1))
+		local s = levels.is_boss(last) and 1 or 0.78 -- chapter bosses are bigger than mini-bosses
+		gui.set_scale(N(id .. "_boss"), vmath.vector3(s, s, 1))
+		set_sprite(id .. "_state", done and "icon_check" or (now and "icon_play" or "icon_lock"), vmath.vector4(1, 1, 1, (done or now) and 1 or 0.6))
+		if i < 6 then gui.set_color(N(id .. "_path"), done and COLOR_DOT_DONE or COLOR_DOT_OFF) end
+		local slot = 0
+		for _, news in ipairs(MAP_NEWS) do
+			if news.level >= first and news.level <= last and slot < 2 then
+				slot = slot + 1
+				gui.set_enabled(N(id .. "_new" .. slot), true)
+				set_sprite(id .. "_new" .. slot, news.anim, news.tint)
+			end
+		end
+		for k = slot + 1, 2 do gui.set_enabled(N(id .. "_new" .. k), false) end
+	end
+end
+
+local function turn_map(self, step)
+	local current = biomes.get_world(battle_state.get_current_level())
+	local world = math.max(1, math.min(current + 3, self.map_world + step))
+	sound.play("click", world ~= self.map_world and 0.6 or 0.35, 1.1)
+	self.map_world = world
+	refresh_map(self)
+end
+
+local SKIN_PARTS = { _m = config.UNIT_MELEE, _a = config.UNIT_ARCHER, _g = config.UNIT_GUARD }
+
+local function refresh_skins(self)
+	fit("txt_skins_title", i18n.get("SKINS"), 200)
+	for i, def in ipairs(skins.LIST) do
+		local id = "skin_" .. i
+		for part, unit_type in pairs(SKIN_PARTS) do
+			set_sprite(id .. part, skins.get_sprite(unit_type, def.id), skins.get_tint(unit_type, def.id))
+		end
+		fit(id .. "_name", i18n.get(def.name_key), 116)
+		local text, color, ad
+		if skins.get_equipped() == def.id then
+			text, color = i18n.get("WORN"), COLOR_BTN_MAX
+		elseif skins.is_owned(def.id) then
+			text, color = i18n.get("WEAR"), COLOR_MELEE
+		elseif def.ads then
+			local seen, need = skins.get_ads_progress(def.id)
+			text, color, ad = seen .. "/" .. need, COLOR_AD, true
+		else
+			text, color = i18n.get("STREAK_DAY", { n = def.streak }), COLOR_OFF
+		end
+		fit("btn_" .. id .. "_txt", text, ad and 60 or 100)
+		gui.set_color(N("btn_" .. id), color)
+		gui.set_enabled(N("btn_" .. id .. "_ad"), ad or false)
+	end
+end
+
+local function refresh_daily(self)
+	fit("txt_daily_title", i18n.get("DAILY"), 200)
+	fit("txt_streak", i18n.get("STREAK", { n = daily.get_streak() }), 240)
+	local today, claimed = daily.get_streak_day(), daily.is_login_claimed()
+	for i = 1, daily.STREAK_DAYS do
+		local id = "day_" .. i
+		local kind = daily.LOGIN_REWARDS[i]
+		local skin = kind == "skin" and skins.get_streak_skin(i)
+		if skin then
+			set_sprite(id .. "_icon", skins.get_sprite(config.UNIT_MELEE, skin), skins.get_tint(config.UNIT_MELEE, skin))
+		else
+			set_sprite(id .. "_icon", kind == "crate" and "icon_chest" or "coin")
+		end
+		gui.set_color(N(id), i == today and COLOR_CARD_NOW or COLOR_CARD)
+		gui.set_enabled(N(id .. "_check"), i < today or (i == today and claimed))
+	end
+	fit("txt_login", i18n.get(claimed and "CLAIMED" or "CLAIM"), 116)
+	gui.set_color(N("btn_login"), claimed and COLOR_BTN_MAX or COLOR_BTN_BUY)
+
+	local no_archers = daily.get_banned_unit() == config.UNIT_ARCHER
+	fit("txt_challenge_title", i18n.get("CHALLENGE"), 240)
+	set_sprite("challenge_icon", no_archers and "icon_bow" or "icon_sword")
+	fit("txt_challenge", i18n.get(no_archers and "CH_NO_ARCHER" or "CH_NO_MELEE"), 126, 3)
+	local text, color = "CH_START", COLOR_FIGHT
+	if daily.is_challenge_claimed() then
+		text, color = "DONE", COLOR_BTN_MAX
+	elseif daily.is_challenge_done() then
+		text, color = "CLAIM", COLOR_BTN_BUY
+	elseif not battle_state.can_start_challenge() then
+		color = COLOR_OFF
+	end
+	fit("txt_challenge_btn", i18n.get(text), 130)
+	gui.set_color(N("btn_challenge"), color)
+end
+
+local REFRESH = { map = refresh_map, skins = refresh_skins, daily = refresh_daily }
+
+local function open_modal(self, id)
+	if busy() or self.modal or self.talents_open or battle_state.get_phase() ~= config.PHASE_PREP then return end
+	self.modal = id
+	self.map_world = biomes.get_world(battle_state.get_current_level())
+	hide_tip(self)
+	sound.play("click", 0.65, 1.1)
+	gui.set_enabled(N(id .. "_modal"), true)
+	pop(N(id .. "_win"), 0.85, 1, 0.25)
+	REFRESH[id](self)
+	poki.measure("menu", id, "open")
+end
+
+local function on_skin_button(self, index)
+	if self.modal ~= "skins" or busy() then return end
+	local def = skins.LIST[index]
+	if skins.is_owned(def.id) then
+		battle_state.equip_skin(def.id)
+		sound.play("click", 0.8, 1.2)
+		refresh_skins(self)
+	elseif def.ads then
+		poki.measure("ad", "skin", "interact")
+		poki.rewarded_break("medium", function(success)
+			if success then
+				sound.play(battle_state.add_skin_ad(def.id) and "new_tier" or "talent", 0.9)
+			end
+			refresh_skins(self)
+		end)
+	else
+		close_modal(self, true)
+		open_modal(self, "daily")
+	end
+end
+
+local function on_claim_login(self)
+	if self.modal ~= "daily" or busy() then return end
+	local kind, skin = battle_state.claim_login()
+	if not kind then
+		sound.play("click", 0.4, 0.7)
+		return
+	end
+	sound.play(skin and "new_tier" or "talent", 0.9)
+	pop(N("day_" .. daily.get_streak_day()), 1.3, 1, 0.3)
+	refresh_daily(self)
+	self.dirty = true
+end
+
+local function on_challenge(self)
+	if self.modal ~= "daily" or busy() then return end
+	if daily.is_challenge_done() then
+		sound.play("talent", battle_state.claim_challenge() and 0.9 or 0.2)
+		refresh_daily(self)
+	elseif battle_state.can_start_challenge() then
+		close_modal(self, true)
+		battle_state.start_challenge()
+		sound.play("click", 0.85, 1.0)
+	else
+		sound.play("click", 0.4, 0.7)
+		pop(N("btn_challenge"), 0.9, 1, 0.2)
+	end
+end
+
+local function on_offer_get(self)
+	local id = battle_state.get_skin_offer()
+	if not id or busy() then return end
+	poki.measure("ad", "boss_skin", "interact")
+	poki.rewarded_break("medium", function(success)
+		if success and battle_state.unlock_skin(id) then sound.play("new_tier", 0.95) end
+		self.dirty = true
+	end)
+end
+
+-- =============================================================================
 -- BUTTONS
 -- =============================================================================
 local function on_buy(self, unit_type)
 	if busy() or battle_state.get_phase() ~= config.PHASE_PREP then return end
+	local btn = BUY_BUTTONS[unit_type]
+	if not battle_state.is_unit_unlocked(unit_type) then
+		sound.play("click", 0.4, 0.7)
+		pop(N("btn_guard_lock"), 1.3, 1, 0.25)
+		return
+	end
 	if economy.can_afford_buy() then
 		local ok = battle_state.buy_unit(unit_type)
 		if ok then
 			sound.play("click", 0.7, 1.1)
-			pop(N((unit_type == config.UNIT_ARCHER and "btn_archer" or "btn_melee") .. "_icon"), 1.45, 1, 0.3)
+			pop(N(btn .. "_icon"), 1.45, 1, 0.3)
 		else
 			sound.play("click", 0.4, 0.7)
-			pop(N(unit_type == config.UNIT_ARCHER and "btn_archer" or "btn_melee"), 0.9, 1, 0.2)
+			pop(N(btn), 0.9, 1, 0.2)
 		end
 	elseif can_offer_free_ad(self) and self.ad_seen and not self.ad_locked then
 		poki.measure("ad", "free_squad", "interact")
@@ -668,7 +1056,7 @@ local function on_buy(self, unit_type)
 		end)
 	else
 		sound.play("click", 0.4, 0.7)
-		pop(N(unit_type == config.UNIT_ARCHER and "btn_archer" or "btn_melee"), 0.9, 1, 0.2)
+		pop(N(btn), 0.9, 1, 0.2)
 	end
 	self.dirty = true
 end
@@ -694,6 +1082,7 @@ function init(self)
 
 	self.druid:new_button("btn_melee", function() on_buy(self, config.UNIT_MELEE) end)
 	self.druid:new_button("btn_archer", function() on_buy(self, config.UNIT_ARCHER) end)
+	self.druid:new_button("btn_guard", function() on_buy(self, config.UNIT_GUARD) end)
 
 	self.druid:new_button("btn_merge", function()
 		if busy() then return end
@@ -716,6 +1105,34 @@ function init(self)
 			pop(N("btn_fight"), 0.85, 1, 0.2)
 		end
 	end)
+
+	self.modal = nil
+	fitted = {}
+	fit("btn_merge_txt", i18n.get("MERGE"), 43)
+	fit("txt_talents_btn", i18n.get("UPGRADE"), 34)
+	self.druid:new_button("btn_offer_get", function() on_offer_get(self) end)
+	self.druid:new_button("btn_offer_close", function()
+		if busy() then return end
+		sound.play("click", 0.5, 0.9)
+		battle_state.dismiss_skin_offer()
+		self.dirty = true
+	end)
+	self.druid:new_button("btn_map", function() open_modal(self, "map") end)
+	self.druid:new_button("btn_skins", function() open_modal(self, "skins") end)
+	self.druid:new_button("btn_daily", function() open_modal(self, "daily") end)
+	for _, id in ipairs({ "map", "skins", "daily" }) do
+		self.druid:new_button(id .. "_dim", function() close_modal(self) end)
+		self.druid:new_button(id .. "_win", function() end)
+		self.druid:new_button("btn_" .. id .. "_close", function() close_modal(self) end)
+		gui.set_enabled(N(id .. "_modal"), false)
+	end
+	self.druid:new_button("btn_map_prev", function() turn_map(self, -1) end)
+	self.druid:new_button("btn_map_next", function() turn_map(self, 1) end)
+	for i = 1, #skins.LIST do
+		self.druid:new_button("btn_skin_" .. i, function() on_skin_button(self, i) end)
+	end
+	self.druid:new_button("btn_login", function() on_claim_login(self) end)
+	self.druid:new_button("btn_challenge", function() on_challenge(self) end)
 
 	self.druid:new_button("btn_talents", function() on_open_talents(self) end)
 	self.druid:new_button("talents_dim", function() on_close_talents(self) end)
@@ -800,6 +1217,7 @@ function update(self, dt)
 	if self.dirty and phase == config.PHASE_PREP then
 		self.dirty = false
 		refresh_hud(self)
+		refresh_side_buttons(self)
 		if self.talents_open then
 			refresh_talents(self)
 		end
@@ -815,6 +1233,8 @@ function update(self, dt)
 		self.tutorial_dirty = false
 		update_tutorial(self)
 	end
+
+	update_tips(self, phase)
 
 	if self.pending_tier then
 		show_new_tier(self, self.pending_tier)
@@ -848,6 +1268,14 @@ function update(self, dt)
 		else
 			gui.set_color(N("drum_bar_fill"), vmath.vector4(0.28, 0.88, 1.0, 0.95))
 		end
+		-- The boss winds up: the tap hint turns red until the slam lands or breaks
+		local slam_on = battle_state.get_slam()
+		if slam_on ~= self.slam_on then
+			self.slam_on = slam_on
+			gui.set_enabled(N("txt_tap"), slam_on or level <= 6)
+			gui.set_color(N("txt_tap"), slam_on and COLOR_SKULL or COLOR_TAP)
+			pulse(N("txt_tap"), true, slam_on and 1.7 or 1.15)
+		end
 		local clutch = battle_state.get_clutch_tension()
 		if clutch ~= self.clutch_tension then
 			self.clutch_tension = clutch
@@ -879,7 +1307,7 @@ function on_input(self, action_id, action)
 	if action_id == hash("touch") and action.pressed then
 		poki.on_player_input()
 	end
-	if self.talents_open or self.chest_open then
+	if self.talents_open or self.chest_open or self.modal then
 		self.druid:on_input(action_id, action)
 		return true
 	end

@@ -23,7 +23,7 @@ for (const ch of baseChars) {
 }
 
 // Additional helpful characters for UI
-const extraChars = '…•×÷±⚡★🪙💰⚔️🏹🛡️';
+const extraChars = '→…•×÷±⚡★🪙💰⚔️🏹🛡️';
 for (const ch of extraChars) {
   usedChars.add(ch);
 }

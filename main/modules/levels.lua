@@ -6,6 +6,25 @@ local M = {}
 
 local MELEE = config.UNIT_MELEE
 local ARCHER = config.UNIT_ARCHER
+local GUARD = config.UNIT_GUARD
+local FLYER = config.UNIT_FLYER
+local SIEGE = config.UNIT_SIEGE
+
+-- Traits: some levels bring a squad type that asks for a different formation.
+-- flyer: dives at the rear row  -> archers, or a shieldbearer in the back
+-- siege: splashes neighbours    -> leave gaps between squads, swordsmen
+-- wall:  shields halve arrows   -> swordsmen
+-- Steps 1 and 6 stay plain (relief after a boss).
+M.TRAIT_FLYER = "flyer"
+M.TRAIT_SIEGE = "siege"
+M.TRAIT_WALL = "wall"
+M.TRAIT_START = { flyer = 9, siege = 12, wall = 17 } -- one new enemy at a time
+M.TRAIT_BOSS_START = 20 -- from here bosses bring special squads too
+local STEP_TRAITS = {
+	[2] = M.TRAIT_SIEGE, [3] = M.TRAIT_WALL, [4] = M.TRAIT_FLYER,
+	[7] = M.TRAIT_WALL, [8] = M.TRAIT_SIEGE, [9] = M.TRAIT_FLYER,
+}
+local BOSS_TRAITS = { M.TRAIT_FLYER, M.TRAIT_SIEGE, M.TRAIT_WALL }
 
 M.CHAPTER_SIZE = 10
 M.CAMPAIGN_LEVELS = 300 -- ~4 hours of content at human pace, endless after that
@@ -73,6 +92,20 @@ function M.is_pre_boss(level)
 	return step == 4 or step == 9
 end
 
+function M.get_trait(level)
+	if M.is_boss(level) or M.is_mini_boss(level) then
+		if level < M.TRAIT_BOSS_START then return nil end
+		return BOSS_TRAITS[math.floor(level / 5) % #BOSS_TRAITS + 1]
+	end
+	local trait = STEP_TRAITS[M.get_step(level)]
+	if trait and level >= M.TRAIT_START[trait] then return trait end
+	return nil
+end
+
+function M.get_boss_variant(level)
+	return math.floor((level - 1) / 5) % 5 + 1
+end
+
 -- Distance (in levels) to the next peak and whether that peak is the chapter
 -- boss. Used by the HUD to show "next boss in N".
 function M.get_next_peak(level)
@@ -111,6 +144,12 @@ local SLOTS_FRONT = {
 local SLOTS_BACK = {
 	{ 4, 2 }, { 4, 3 }, { 3, 2 }, { 3, 3 }, { 4, 1 }, { 4, 4 }, { 3, 1 }, { 3, 4 },
 	{ 2, 2 }, { 2, 3 }, { 2, 1 }, { 2, 4 }, { 1, 2 }, { 1, 3 }, { 1, 1 }, { 1, 4 },
+}
+
+-- Flyers start on the wings of the second and third rows
+local SLOTS_WING = {
+	{ 2, 1 }, { 2, 4 }, { 3, 1 }, { 3, 4 }, { 2, 2 }, { 2, 3 }, { 3, 2 }, { 3, 3 },
+	{ 4, 1 }, { 4, 4 }, { 4, 2 }, { 4, 3 }, { 1, 1 }, { 1, 4 }, { 1, 2 }, { 1, 3 },
 }
 
 -- Small deterministic RNG so a level always looks the same
@@ -173,6 +212,22 @@ local function build_enemies(level)
 	if level <= 3 then n_archers = 1 end
 	local n_melee = count - n_archers
 
+	-- The trait replaces part of the army, the total budget stays the same
+	local trait = M.get_trait(level)
+	local n_flyers, n_siege, n_guards = 0, 0, 0
+	if trait == M.TRAIT_FLYER then
+		n_flyers = math.max(1, math.min(4, math.floor(count * (boss and 0.2 or 0.4) + 0.5)))
+		n_archers = math.max(1, n_archers - math.floor(n_flyers / 2))
+		n_melee = count - n_archers - n_flyers
+	elseif trait == M.TRAIT_SIEGE then
+		n_siege = (boss or count < 7) and 1 or 2
+		n_archers = math.max(1, n_archers - n_siege)
+		n_melee = count - n_archers - n_siege
+	elseif trait == M.TRAIT_WALL then
+		n_guards = math.max(1, math.min(4, math.floor(n_melee * (boss and 0.15 or 0.5) + 0.5)))
+		n_melee = n_melee - n_guards
+	end
+
 	-- Greedy unique cell allocation: front slots can spill into the back rows
 	-- and vice versa when a role has more than 8 squads.
 	local used_cells = {}
@@ -189,18 +244,24 @@ local function build_enemies(level)
 	end
 
 	local slots = {}
-	for i = 1, n_melee do
-		local w = (i <= 2) and 1.3 or 1.0
-		table.insert(slots, { unit_type = MELEE, weight = w, cell = take_cell(SLOTS_FRONT) })
+	local function add_slots(n, unit_type, order, weight)
+		for _ = 1, n do
+			table.insert(slots, { unit_type = unit_type, weight = weight, cell = take_cell(order) })
+		end
 	end
-	for i = 1, n_archers do
-		table.insert(slots, { unit_type = ARCHER, weight = 0.9, cell = take_cell(SLOTS_BACK) })
-	end
-	if boss then
-		slots[1].weight = M.is_boss(level) and 4.0 or 2.6
+	if boss then -- always slot 1, in the middle of the front row
+		add_slots(1, MELEE, SLOTS_FRONT, M.is_boss(level) and 4.0 or 2.6)
+		n_melee = n_melee - 1
 		slots[1].is_boss = true
-		slots[1].boss_variant = (math.floor((level - 1) / 5) % 5) + 1
+		slots[1].boss_variant = M.get_boss_variant(level)
 	end
+	add_slots(n_guards, GUARD, SLOTS_FRONT, boss and 0.5 or 0.7)
+	for i = 1, n_melee do
+		add_slots(1, MELEE, SLOTS_FRONT, (i <= (boss and 1 or 2)) and 1.3 or 1.0)
+	end
+	add_slots(n_siege, SIEGE, SLOTS_BACK, 1.0)
+	add_slots(n_archers, ARCHER, SLOTS_BACK, 0.9)
+	add_slots(n_flyers, FLYER, SLOTS_WING, 0.9)
 
 	local total_w = 0
 	for _, s in ipairs(slots) do total_w = total_w + s.weight end
@@ -233,6 +294,7 @@ function M.get_level(level_num)
 		is_boss = M.is_boss(level_num),
 		is_mini_boss = M.is_mini_boss(level_num),
 		is_pre_boss = M.is_pre_boss(level_num),
+		trait = M.get_trait(level_num),
 		chapter = M.get_chapter(level_num),
 		step = M.get_step(level_num),
 	}
