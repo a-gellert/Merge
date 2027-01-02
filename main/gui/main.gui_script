@@ -1063,6 +1063,14 @@ end
 
 function init(self)
 	msg.post(".", "acquire_input_focus")
+	-- Pause/resume gameplay events when the game loses/regains focus
+	window.set_listener(function(_, event, _)
+		if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONIFIED then
+			poki.on_focus_lost()
+		elseif event == window.WINDOW_EVENT_FOCUS_GAINED or event == window.WINDOW_EVENT_DEICONIFIED then
+			poki.on_focus_gained()
+		end
+	end)
 	-- Query player language from Poki SDK once runtime is initialized
 	i18n.detect_language()
 	self.druid = druid.new(self)
@@ -1183,6 +1191,7 @@ function init(self)
 end
 
 function final(self)
+	window.set_listener(nil)
 	msg.post(".", "release_input_focus")
 	self.druid:final()
 end
@@ -1304,6 +1313,8 @@ function on_message(self, message_id, message, sender)
 end
 
 function on_input(self, action_id, action)
+	-- Block all input while a Poki ad is pending or playing.
+	if poki.is_ad_active() then return true end
 	if action_id == hash("touch") and action.pressed then
 		poki.on_player_input()
 	end

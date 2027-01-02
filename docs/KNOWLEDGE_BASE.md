@@ -190,8 +190,9 @@ Hybrid-casual мердж «войны толп» под Poki (Defold 1.14, HTML5
 - счётчик живёт в рамках сессии и не сохраняется;
 - просмотр rewarded на счётчик не влияет;
 - Poki дополнительно троттлит на своей стороне.
+- С v18 включён по умолчанию (`poki.INTERSTITIAL_ENABLED = true`); для тестов плейтайма отключается `--config=merge.interstitial=0` или `poki.set_interstitial_enabled(false)`.
 
-**gameplay_start / stop:** start при любом вводе, stop при показе итога (победа или поражение) и на время рекламы. Во время рекламы ввод в кнопки блокируется (`poki.is_ad_active`).
+**gameplay_start / stop:** start при любом вводе, stop при показе итога (победа или поражение), при потере фокуса/сворачивании вкладки и на время рекламы; при возврате фокуса play возобновляется, только если игра была активна до потери фокуса. Во время рекламы ввод заблокирован целиком (GUI и drag_manager, `poki.is_ad_active`), активный drag отменяется, `measure()` не отправляется, а общий pending-флаг не даёт рекламным запросам пересекаться.
 
 **Аналитика** через `poki_sdk.measure`:
 - `level/<N>/start|complete|fail`;
@@ -324,6 +325,7 @@ main/gui/main.gui(_script)  HUD, попапы, туториал, тосты, л�
 |---|---|---|
 | `balance_sim.lua` | бот проходит кампанию на настоящих модулях; сводка по главам, вехи времени и топ уровней по доле поражений (`hardest levels`) | `luajit tools/balance_sim.lua . 300 x 1.0 42` (`v` — подробно по уровням, 4-й аргумент — skill, 5-й — seed). luajit лежит в `%LOCALAPPDATA%/Defold/unpack/<sha>/x86_64-win32/bin/luajit-64.exe` |
 | `test_features.lua` | автотесты v17: матчапы, роли рядов, удар босса, облики, серия дней, задание, сейв | `luajit tools/test_features.lua .` |
+| `test_poki.lua` | юнит-тест обёртки Poki SDK с заглушкой: gameplay start/stop, фокус, interstitial 5/10, rewarded success/error, пересечение реклам, measure во время рекламы, no-op без SDK | `luajit tools/test_poki.lua .` |
 | `gen_sprites.js` | SDF-генератор юнитов, FX, иконок, кнопок → `main/assets/game/` | `node tools/gen_sprites.js main/assets/game`, затем пересобрать `game.atlas` (список PNG). Превью-лист на цветных кнопках: `PREVIEW=sheet.png node tools/gen_sprites.js <dir>` |
 | `gen_go.js` | генерирует `.go` юнитов, отрядов, клеток, стрел, FX | `cd main/entities && node ../../tools/gen_go.js` |
 | `gen_gui.js` | генерирует `main/gui/main.gui`. Слои: тексты HUD в `hud_text`, всё, что ложится поверх HUD, в `over`; без них каждая надпись рвёт пакет отрисовки | `node tools/gen_gui.js` |
@@ -531,7 +533,7 @@ java -cp ... com.dynamo.bob.Bob --root . --platform wasm-web --architectures was
 ### Открытые вопросы и следующие шаги
 - Проверить FPS HTML5 на реальном слабом Android (headless-замер на SwiftShader не показателен).
 - После выхода на Poki сверить реальную воронку (`level/N/start→complete`) с вехами из раздела 5 и при необходимости сдвинуть `ARMY_RAMP_*` или амплитуду пилы. Особенно проверить L14–15 после передышки и L29–30.
-- Перед релизом проверить на Poki Inspector `INTERSTITIAL_ENABLED` (сейчас выключен для тестов плейтайма) и rewarded-точки (`free_squad`, `ad/revive`).
+- Перед релизом проверить на Poki Inspector рекламные точки: `level_break`/`commercial_break` (с v18 включён по умолчанию, для тестов плейтайма `--config=merge.interstitial=0`) и rewarded (`free_squad`, `ad/revive`, облики).
 - Мета-таланты: в v16 возвращена оплата монетами (`40/40/50/60`, рост `x1.55..1.65`) при сохранении переработки эффектов v13 (`+6%` меч/лук, скидка найма `-3%`).
 - Поздняя игра: в v15 возвращена исходная кривая 8 Nov (`SAWTOOTH = {0.78, 0.86, 0.93, 1.00, 1.14, 0.90, 1.00, 1.07, 1.14, 1.32}`, без впадин 4/9 и без `LATE_RAMP`).
 - Landscape-HUD: разложить покупки/бой под левую армию на десктопе; кнопка mute с сохранением в сейве.
@@ -591,3 +593,15 @@ java -cp ... com.dynamo.bob.Bob --root . --platform wasm-web --architectures was
 - **Отрисовка:** GUI разложен по слоям, около 61 вызова за кадр на L12 (до v17 было 58, без слоёв выходило 95).
 - **Проверено:** `test_features.lua` (43 теста), `validate_lua.js`, шрифт на 12 языках, симуляция на 6 сидах при skill 1.0 и 0.85, HTML5 debug в headless Edge: портрет и ландшафт, L1–L22, все новые окна, удар босса, трофей, бой по заданию дня; языки en, ru, de, fr.
 - **Не проверено:** реальный телефон, настоящая реклама Poki и влияние на удержание. Следующий шаг — Player Fit Test против v16.
+
+### v18 (2026-12-26) — аудит интеграции Poki SDK
+- **Зависимость:** `game.project` закреплена на `extension-poki-sdk` `refs/tags/4.1.1.zip` (commit `094395ae`, публичный Lua API не менялся) вместо плавающего `main.zip`.
+- **Сверено с API расширения и живым `poki-sdk.js`:** `PokiSDK.init`, `gameLoadingProgress`/`gameLoadingFinished` и загрузка шаблона HTML5 идут из шаблона расширения (`index.html`); статусы callback'ов совпадают (`COMMERCIAL_BREAK_START/SUCCESS`, `REWARDED_BREAK_START/SUCCESS/ERROR`), награда выдаётся только на `REWARDED_BREAK_SUCCESS`; `PokiSDK.getLanguage()` есть в живом SDK; `captureError` собирается SDK автоматически, `is_ad_blocked` не используется.
+- **Исправления (`main/modules/poki.lua`, `main/gui/main.gui_script`, `main/entities/drag_manager/drag_manager.script`):**
+  - `poki.INTERSTITIAL_ENABLED = true` по умолчанию (раньше `commercial_break` вообще не вызывался); для тестов плейтайма остался `--config=merge.interstitial=0`.
+  - Общий pending-флаг `is_ad_active`: пересекающиеся `commercial_break`/`rewarded_break` отклоняются (rewarded возвращает `false`), `measure()` во время рекламы не отправляется.
+  - Ввод заблокирован на время рекламы в GUI и `drag_manager`; начатый drag отменяется в `drag_manager.update` и возвращает предмет на место.
+  - Потеря фокуса/сворачивание окна шлёт `gameplay_stop`, возврат фокуса возобновляет `gameplay_start`, только если игра была активна до паузы (`window.set_listener` в `main.gui_script`).
+  - Успешный rewarded сбрасывает счётчик раундов interstitial, чтобы коммерческая реклама не запрашивалась сразу после rewarded.
+- **Проверено:** `validate_lua.js` (все Lua-файлы), `test_features.lua` (43/43), юнит-тест с заглушкой SDK (36 проверок: переходы start/stop, фокус, показ на 5/10-м раунде, выключенный флаг, rewarded success/error/дубли, защита от пересечения, measure во время рекламы, no-op без SDK), HTML5 debug пересобран Bob 1.14.2 (`wasm-web` и `poki.zip` перепакован, внутри v17 и расширение 4.1.1), `web_smoke.js` 30 с и 100 с: `getLanguage`, `measure`, `gameplayStart/Stop`, `commercialBreak` на 5-м завершённом раунде с продолжением игры, ошибок в консоли нет.
+- **Не проверено:** настоящая реклама Poki, Poki Inspector, реальные мобильные устройства. `wasm-web`/`poki.zip` собраны в debug-варианте (для локальных тестов); перед загрузкой на Poki пересобрать Release через Project → Bundle → Poki.

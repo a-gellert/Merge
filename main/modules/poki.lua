@@ -6,14 +6,16 @@ local M = {}
 
 local is_gameplay_active = false
 local is_ad_active = false
+local resume_after_focus = false
 local rounds_since_break = 0
 
 -- Interstitial once every N finished rounds (wins and losses count the same).
 -- Poki additionally throttles commercial breaks on its side.
 M.ROUNDS_PER_BREAK = 5
--- Set to false to disable interstitial ads (commercial breaks) completely.
--- Rewarded ads (free squad, second wind) remain active.
-M.INTERSTITIAL_ENABLED = false
+-- Interstitial ads (commercial breaks) are enabled by default (Poki requires
+-- them for monetization). For playtime tests pass --config=merge.interstitial=0
+-- or call set_interstitial_enabled(false). Rewarded ads stay active regardless.
+M.INTERSTITIAL_ENABLED = true
 
 function M.is_interstitial_enabled()
 	if not M.INTERSTITIAL_ENABLED then return false end
@@ -50,6 +52,7 @@ function M.gameplay_start()
 end
 
 function M.gameplay_stop()
+	resume_after_focus = false
 	if is_gameplay_active then
 		is_gameplay_active = false
 		local s = sdk()
@@ -57,7 +60,25 @@ function M.gameplay_stop()
 	end
 end
 
+-- Focus lost (tab hidden, app minimized, alt-tab): active play pauses.
+function M.on_focus_lost()
+	if is_gameplay_active then
+		M.gameplay_stop()
+		resume_after_focus = true
+	end
+end
+
+-- Focus gained: resume play only if it was interrupted by a focus loss.
+function M.on_focus_gained()
+	if resume_after_focus then
+		resume_after_focus = false
+		M.gameplay_start()
+	end
+end
+
 function M.measure(category, what, action)
+	-- Poki asks not to send analytics events while an ad is playing.
+	if is_ad_active then return end
 	local s = sdk()
 	if s and s.measure then
 		pcall(s.measure, category, what, action)
@@ -125,6 +146,8 @@ function M.commercial_break(on_complete)
 		if on_complete then on_complete() end
 		return
 	end
+	-- Shared pending state: never overlap ad requests.
+	if is_ad_active then return end
 	local s = sdk()
 	if not (s and s.commercial_break) then
 		if on_complete then on_complete() end
@@ -148,6 +171,11 @@ end
 
 -- Rewarded break. on_reward(success)
 function M.rewarded_break(size, on_reward)
+	-- Shared pending state: never overlap ad requests.
+	if is_ad_active then
+		if on_reward then on_reward(false) end
+		return
+	end
 	local s = sdk()
 	if not (s and s.rewarded_break) then
 		if on_reward then on_reward(true) end
@@ -164,7 +192,12 @@ function M.rewarded_break(size, on_reward)
 			done = true
 			is_ad_active = false
 			sound.on_ad_stop()
-			if on_reward then on_reward(status == s.REWARDED_BREAK_SUCCESS) end
+			local success = (status == s.REWARDED_BREAK_SUCCESS)
+			if success then
+				-- Returning from a rewarded break must not immediately request a commercial break.
+				rounds_since_break = 0
+			end
+			if on_reward then on_reward(success) end
 		end
 	end)
 end
